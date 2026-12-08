@@ -36,8 +36,22 @@ export type AnswerOptions = {
   readerMemory?: string;
 };
 
+export const SPOKEN_ANSWER_MAX_CHARS = 200;
+
+/** Keep a spoken reply within 200 characters, preferring a sentence boundary. */
+export function clipSpokenAnswer(text: string, max = SPOKEN_ANSWER_MAX_CHARS) {
+  const trimmed = text.trim();
+  const chars = Array.from(trimmed);
+  if (chars.length <= max) return trimmed;
+  const head = chars.slice(0, max).join('');
+  const cut = Math.max(head.lastIndexOf('。'), head.lastIndexOf('！'), head.lastIndexOf('？'), head.lastIndexOf('；'));
+  if (cut >= 40) return head.slice(0, cut + 1);
+  return head.replace(/[，、,\s]+$/u, '');
+}
+
 const SPOKEN_HINT = (
   '语音回答要求（必须严格遵守）：这是实时语音播报，用户要立刻听到结论。'
+  + '全文不超过200个字。'
   + '简单指标/事实题用 1～2 句说完；评价题最多 3 句。'
   + '第一句就给出数字或结论，不要开场白、不要「先说明一点」、不要复述用户问题。'
   + '禁止「一、结论先行」等多级标题与长列表；不要分段长文。'
@@ -144,7 +158,7 @@ export async function generateAnswer(context: RagContext, history: MemoryMessage
   let usage: ModelUsage | undefined;
   const finish = (answer: string, mode: string, status: AnswerResult['status'] = 'complete', warnings: string[] = []): AnswerResult => {
     const plain = humanizeYuanInText(soft ? ensureSoftScopeFooter(answer, spoken) : answer);
-    const text = spoken ? plain : formatReadableAnswer(plain);
+    const text = spoken ? clipSpokenAnswer(plain) : formatReadableAnswer(plain);
     return {
       answer: text,
       mode,
@@ -177,7 +191,7 @@ export async function generateAnswer(context: RagContext, history: MemoryMessage
       const maxTokens = Number.isFinite(tokens) ? Math.min(Math.max(tokens, 128), 8192) : 1600;
       // Voice: hard-cap tokens so simple asks finish in 1–2 sentences.
       const sized = spoken
-        ? Math.min(maxTokens, rewrite === 'detailed' ? 480 : 280)
+        ? Math.min(maxTokens, rewrite === 'detailed' ? 280 : 220)
         : rewrite === 'detailed' ? Math.min(Math.round(maxTokens * 1.4), 8192) : maxTokens;
       const upstream = await fetchChatCompletions(
         { temperature: 0, max_tokens: sized, stream: Boolean(emit), messages: modelMessages(context, history, opts) },

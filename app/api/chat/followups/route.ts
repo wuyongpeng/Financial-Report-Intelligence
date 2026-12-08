@@ -70,7 +70,7 @@ async function generate(prompt: string, asked: string[], overrideProviders?: imp
 
 export async function POST(request: Request) {
   try {
-    const auth = await authorizeProductAsk(request);
+    const auth = await authorizeProductAsk(request, { consume: false, enforceLimit: false });
   const body = await request.json().catch(() => ({})) as { reportId?: string; question?: string; answer?: string; asked?: string[] };
   if (!body.reportId || !body.question?.trim()) return Response.json({ error: '缺少 reportId 或 question' }, { status: 400 });
   const asked = [body.question, ...(body.asked ?? [])].filter((q): q is string => Boolean(q));

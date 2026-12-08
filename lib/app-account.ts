@@ -282,7 +282,12 @@ export type AskAuthorization = {
  * - Registered + own LLM: own LLM, no daily system count.
  * - Registered + system LLM: Asia/Shanghai daily SYSTEM_AI_DAILY_ASK_LIMIT (or mapped quota_limit).
  */
-export async function authorizeProductAsk(request: Request): Promise<AskAuthorization> {
+export async function authorizeProductAsk(
+  request: Request,
+  options: { consume?: boolean; enforceLimit?: boolean } = {},
+): Promise<AskAuthorization> {
+  const consume = options.consume !== false;
+  const enforceLimit = options.enforceLimit !== false;
   await ensureBackendSchema();
   const adminSession = isAdmin(request);
   if (adminSession) {
@@ -364,6 +369,36 @@ export async function authorizeProductAsk(request: Request): Promise<AskAuthoriz
   }
 
   // System AI path: consume daily counter (unless unlimited).
+  if (!consume) {
+    if (enforceLimit && !unlimited && askLimit != null && askCount >= askLimit) {
+      const state = buildState({
+        role: 'user',
+        username,
+        askCount,
+        askLimit,
+        unlimited: false,
+        aiAllowed: true,
+        customLlmConfigured: false,
+        adminSession: false,
+      });
+      throw new QuotaError(quotaMessage('user'), state);
+    }
+    return {
+      state: buildState({
+        role: 'user',
+        username,
+        askCount,
+        askLimit: unlimited ? null : askLimit,
+        unlimited,
+        aiAllowed: true,
+        customLlmConfigured: false,
+        adminSession: false,
+      }),
+      providers: null,
+      usingCustomLlm: false,
+    };
+  }
+
   if (unlimited || askLimit == null) {
     const result = await incrementCounter(key, null);
     return {

@@ -2,6 +2,7 @@
  * Server-side home ask: roster Q&A or constrained home chitchat.
  * Client should try answerHomeRosterLocally first for roster; chitchat always hits LLM (or fallback).
  */
+import { clipSpokenAnswer } from './answer';
 import { fetchChatCompletionsFrom } from './llm-gate';
 import { llmConfigured, parseLlmProviders, selectPinnedProviders } from './llm-providers';
 import { readingLevelInstruction, type ReadingLevel } from './reader-prefs';
@@ -131,7 +132,8 @@ export async function generateHomeAskAnswer(input: {
   });
   if (llm) {
     const openCode = extractOpenCodeFromAnswer(llm, input.rows);
-    return { answer: llm, openCode, mode: 'llm' };
+    const answer = input.spoken ? clipSpokenAnswer(llm) : llm;
+    return { answer, openCode, mode: 'llm' };
   }
   // Offline / LLM down: factual fallback from snapshot header + row count
   const n = input.rows.length;
