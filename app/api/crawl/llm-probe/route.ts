@@ -1,9 +1,12 @@
+import { requireAdmin } from '@/lib/auth';
 import { probeLlmProviders } from '@/lib/llm-gate';
 import { llmConfigured, parseLlmProviders, llmProviderPublicMeta } from '@/lib/llm-providers';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
   const providers = parseLlmProviders().map(llmProviderPublicMeta);
   return Response.json(
     { ok: true, configured: llmConfigured(), providers },
@@ -11,7 +14,9 @@ export async function GET() {
   );
 }
 
-export async function POST() {
+export async function POST(request: Request) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
   if (!llmConfigured()) {
     return Response.json(
       { ok: false, error: '未配置 AI 接口', results: [] },

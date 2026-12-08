@@ -218,6 +218,8 @@ async function ensureSeedReportCompanies(now: string) {
 async function seedSnapshotAnnouncements(now: string) {
   let seeded = 0;
   for (const item of seedReports) {
+    // Startup seed writes obey the same 2025Q3 floor. Already stored older rows are left untouched.
+    if (!announcementMeetsAutoCutoff(item.title, item.published_at)) continue;
     // Live ingest uses hashed ids; seed JSON uses CNINFO:<source_id>. Same (source, source_id)
     // must not abort startup when the row already exists under a different id.
     seeded += await insertDiscoveredAnnouncement({

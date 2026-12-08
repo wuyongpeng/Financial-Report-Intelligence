@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/auth';
 import {
   probeVoiceGateways,
   resolveVoiceApiKey,
@@ -10,7 +11,9 @@ import {
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
   const { apiKey, apiKeySource } = resolveVoiceApiKey();
   return Response.json(
     {
@@ -27,7 +30,9 @@ export async function GET() {
   );
 }
 
-export async function POST() {
+export async function POST(request: Request) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
   const report = await probeVoiceGateways();
   return Response.json(report, { headers: { 'cache-control': 'no-store' } });
 }
