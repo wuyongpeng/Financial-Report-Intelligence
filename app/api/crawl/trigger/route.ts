@@ -170,7 +170,7 @@ export async function POST(request: Request) {
       note: autoOn
         ? (gaps.bootstrapComplete
           ? `已完成全量补齐，之后只扫最近 ${settings.lookbackDays} 天公告。`
-          : `全量补齐中：本轮检索 ${gaps.filled} 家缺口公司（仍缺 ${gaps.missingPeriods ?? 0} 个 2025Q1+ 期次）。`)
+          : `全量补齐中：本轮检索 ${gaps.filled} 家缺口公司（仍缺 ${gaps.missingPeriods ?? 0} 个 2025Q3+ 期次）。`)
         : '自动抓取已关：仍扫描新公告与缺口期次；下载中的任务会完成，排队任务不再自动开始下载。',
       ...result,
       gaps,

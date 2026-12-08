@@ -197,13 +197,6 @@ export default function HomeOverflowMenu({
                     </div>
                   ) : null}
                 </div>
-                <a
-                  className="hom-admin-link"
-                  href="dingtalk://dingtalkclient/page/profile?corp_id=dingd0e3f5f70ceb88d2ee0f45d8e4f7c288&staff_id=222444"
-                >
-                  快捷反馈
-                  <span className="hom-admin-tip" role="tooltip">直接通过钉钉联系管理员</span>
-                </a>
               </div>
             </div>
             <textarea
@@ -258,7 +251,7 @@ export default function HomeOverflowMenu({
             <img className="hom-about-logo" src="/favicon.svg" alt="Eva" width={72} height={72} />
             <p className="hom-about-name" id="hom-about-title">财报智析 Eva</p>
             <p className="hom-about-ver">Version 0.1</p>
-            <p className="hom-about-copy">© 2026 Sina Eva. All rights reserved.</p>
+            <p className="hom-about-copy">© 2026 Eva. All rights reserved.</p>
             <button type="button" className="hom-btn-ghost" onClick={() => setAboutOpen(false)}>关闭</button>
           </div>
         </div>

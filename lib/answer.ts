@@ -31,6 +31,7 @@ export type AnswerOptions = {
   readingLevel?: ReadingLevel;
   /** Pin one configured provider. Omit to keep automatic failover. */
   modelId?: string;
+  providers?: import("./llm-providers").LlmProvider[] | null;
   /** Short habit line. Wording only — never evidence. */
   readerMemory?: string;
 };
@@ -159,7 +160,7 @@ export async function generateAnswer(context: RagContext, history: MemoryMessage
     const direct = spoken ? formatSpokenDirectAnswer(context.directAnswer) : context.directAnswer;
     return finish(direct, context.mode);
   }
-  if (!llmConfigured()) {
+  if (!llmConfigured() && !(opts.providers && opts.providers.length)) {
     if (soft) {
       // No model: still avoid the old hard refuse-only copy; soft note only.
       return finish(spoken ? SOFT_SCOPE_FOOTER_SPOKEN : SOFT_SCOPE_FOOTER, 'soft-scope', 'complete', ['model-not-configured']);
@@ -180,7 +181,7 @@ export async function generateAnswer(context: RagContext, history: MemoryMessage
         : rewrite === 'detailed' ? Math.min(Math.round(maxTokens * 1.4), 8192) : maxTokens;
       const upstream = await fetchChatCompletions(
         { temperature: 0, max_tokens: sized, stream: Boolean(emit), messages: modelMessages(context, history, opts) },
-        { signal, timeoutMs, modelId: opts.modelId },
+        { signal, timeoutMs, modelId: opts.modelId, providers: opts.providers },
       );
       if (!upstream.ok || !upstream.body) throw new Error(`Model HTTP ${upstream.status}`);
       if (!emit) {

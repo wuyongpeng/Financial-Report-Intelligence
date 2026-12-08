@@ -5,7 +5,7 @@ import { feedbackFilingLink } from '../lib/feedback-page-link';
 test('a company period in the page label links to that filing', () => {
   const link = feedbackFilingLink(
     '立讯精密 2025FY',
-    'https://eva.nevis.sina.com.cn/002475?period=2025FY',
+    'https://eva.example.com/002475?period=2025FY',
   );
   assert.ok(link);
   assert.equal(link.href, '/002475?period=2025FY');

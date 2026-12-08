@@ -5,14 +5,15 @@ const appCookieName = 'fri_app_session';
 const maxAgeSeconds = 8 * 60 * 60;
 
 function resolvedAdminPassword() {
-  const expected = process.env.ADMIN_PASSWORD;
-  return expected && expected.length > 0 ? expected : 'EVA';
+  const expected = process.env.ADMIN_PASSWD;
+  return expected && expected.length > 0 ? expected : '';
 }
 
 function secret() {
   const value = process.env.ADMIN_SESSION_SECRET;
   if (value && value.length >= 24) return value;
-  return createHmac('sha256', 'eva-admin-session-v1').update(resolvedAdminPassword()).digest('hex');
+  const password = resolvedAdminPassword() || 'admin-passwd-unset';
+  return createHmac('sha256', 'eva-admin-session-v1').update(password).digest('hex');
 }
 
 function sign(payload: string) {
@@ -45,11 +46,10 @@ function safeEqual(leftValue: string, rightValue: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-/** Default competition password is EVA; a non-empty ADMIN_PASSWORD is also accepted. */
+/** Admin password comes only from ADMIN_PASSWD. Empty/unset rejects all logins. */
 export function validAdminPassword(candidate: string) {
   if (!candidate) return false;
-  if (safeEqual(candidate, 'EVA')) return true;
-  const expected = process.env.ADMIN_PASSWORD;
+  const expected = process.env.ADMIN_PASSWD;
   if (!expected) return false;
   return safeEqual(candidate, expected);
 }

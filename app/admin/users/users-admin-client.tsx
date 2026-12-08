@@ -19,7 +19,7 @@ import {
 
 const FILTERS: Array<{ id: AdminUserFilter; label: string; countKey: 'all' | 'quotaFull' | 'disabled' }> = [
   { id: 'all', label: '全部', countKey: 'all' },
-  { id: 'quota_full', label: '额度已满', countKey: 'quotaFull' },
+  { id: 'quota_full', label: '每日系统 AI 已满', countKey: 'quotaFull' },
   { id: 'disabled', label: '已停用', countKey: 'disabled' },
 ];
 
@@ -117,7 +117,7 @@ export function UsersAdminClient() {
       const quotaLimit = parseQuotaLimit(quotaInput);
       await patchUser(editing.id, { action: 'set_quota', quotaLimit });
     } catch (e) {
-      setError(e instanceof Error ? e.message : '额度须为正整数');
+      setError(e instanceof Error ? e.message : '每日系统 AI 次数须为正整数');
     }
   }
 
@@ -203,12 +203,12 @@ export function UsersAdminClient() {
             );
           })}
         </div>
-        <AdminHelpTip text="仅列出已注册用户，不含访客。可调整额度、设为不限次数、停用或重置密码。时间均为 Asia/Shanghai。" />
+        <AdminHelpTip text="仅列出已注册用户，不含访客。可调整每日系统 AI 次数、设为不限次数、停用或重置密码。旧默认 100 会按每天 10 次解释，不再作为累计上限。时间均为 Asia/Shanghai。" />
       </div>
 
       {editing ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-          <span style={{ ...s.muted, margin: 0 }}>调整 {editing.username} 的额度</span>
+          <span style={{ ...s.muted, margin: 0 }}>调整 {editing.username} 的每日系统 AI 次数</span>
           <input
             style={{ ...s.input, width: 100, fontSize: 12, padding: '5px 8px' }}
             type="number"
@@ -228,7 +228,7 @@ export function UsersAdminClient() {
             <tr>
               <th style={s.th}>用户名</th>
               <th style={s.th}>注册时间</th>
-              <th style={s.th}>已用/额度</th>
+              <th style={s.th}>今日已用/每日系统 AI</th>
               <th style={s.th}>状态</th>
               <th style={s.th}>最近对话</th>
               <th style={s.th}>操作</th>
@@ -254,7 +254,7 @@ export function UsersAdminClient() {
                   </td>
                   <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{user.lastAskAt ? fmtTime(user.lastAskAt) : '—'}</td>
                   <td style={{ ...s.td, whiteSpace: 'nowrap' }}>
-                    <button type="button" style={textAct} disabled={busy} onClick={() => startEditQuota(user)}>调整额度</button>
+                    <button type="button" style={textAct} disabled={busy} onClick={() => startEditQuota(user)}>调整每日次数</button>
                     <button
                       type="button"
                       style={textAct}

@@ -232,7 +232,7 @@ async function migrate() {
       username TEXT NOT NULL,
       username_key TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      quota_limit INTEGER NOT NULL DEFAULT 100,
+      quota_limit INTEGER NOT NULL DEFAULT 10,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
@@ -245,6 +245,9 @@ async function migrate() {
     await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS email_notify BOOLEAN NOT NULL DEFAULT TRUE`;
     await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS unlimited BOOLEAN NOT NULL DEFAULT FALSE`;
     await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS disabled_at TIMESTAMPTZ`;
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS llm_base_url TEXT`;
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS llm_model TEXT`;
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS llm_api_key TEXT`;
     await tx`CREATE TABLE IF NOT EXISTS user_watchlist (
       user_key TEXT NOT NULL,
       code TEXT NOT NULL REFERENCES companies(code) ON DELETE CASCADE,

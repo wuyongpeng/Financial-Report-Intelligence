@@ -50,10 +50,10 @@ test('ops nav puts 账号管理 first in 用户运营 and the page uses shared c
   assert.doesNotMatch(client, /<h1>/);
   assert.match(client, /placeholder="快速检索"/);
   assert.match(client, /全部/);
-  assert.match(client, /额度已满/);
+  assert.match(client, /每日系统 AI 已满/);
   assert.match(client, /已停用/);
   assert.match(client, /cardCompact/);
-  assert.match(client, /调整额度/);
+  assert.match(client, /调整每日次数/);
   assert.match(client, /设为不限次数/);
   assert.match(client, /取消不限/);
   assert.match(client, /停用/);
@@ -112,8 +112,8 @@ test('quota parsing and unlimited source treat env and database flags independen
   assert.equal(canClearDbUnlimited('env'), false);
   assert.equal(canClearDbUnlimited('db'), true);
   assert.equal(canClearDbUnlimited('both'), true);
-  assert.equal(DEFAULT_USER_QUOTA, 100);
-  assert.equal(GUEST_DAILY_ASK_LIMIT, 9);
+  assert.equal(DEFAULT_USER_QUOTA, 10);
+  assert.equal(GUEST_DAILY_ASK_LIMIT, 0);
 });
 
 test('temporary password generator uses a safe alphabet and does not log values', async () => {
@@ -152,9 +152,11 @@ test('login and ask paths honor disabled accounts and database or env unlimited 
   assert.match(schema, /ADD COLUMN IF NOT EXISTS email_notify/);
   assert.doesNotMatch(schema, /DROP COLUMN.*email/);
   const peek = account.slice(account.indexOf('export async function peekAskQuota'));
-  const consume = account.slice(account.indexOf('export async function consumeAskQuota'));
+  const authorize = account.slice(account.indexOf('export async function authorizeProductAsk'));
   assert.match(peek, /loadUserQuota/);
-  assert.match(consume, /loadUserQuota/);
+  assert.match(authorize, /loadUserQuota/);
+  assert.match(authorize, /AiLoginRequiredError/);
+  assert.match(account, /resolveSystemAiDailyLimit/);
 });
 
 test('admin user APIs require an admin session and reject invalid writes before touching the database', async () => {

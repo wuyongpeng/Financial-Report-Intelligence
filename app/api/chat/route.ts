@@ -1,6 +1,6 @@
 import { ensureConversationOwner } from '@/lib/auth';
 import { apiError, ApiError, readObject } from '@/lib/api';
-import { consumeAskQuota, QuotaError } from '@/lib/app-account';
+import { authorizeProductAsk, AiLoginRequiredError, QuotaError } from '@/lib/app-account';
 import {
   CHAT_STREAM_DONE,
   encodeChatStreamEvent,
@@ -20,6 +20,7 @@ const encoder = new TextEncoder();
 
 export async function POST(request: Request) {
   let lease: { owner: string; conversationId: string; requestId: string } | undefined;
+  let askProviders: import('@/lib/llm-providers').LlmProvider[] | null | undefined;
   try {
     const input = parseChatRequest(await readObject(request));
     const { reportId, focus, requestId, conversationId } = input;
@@ -38,12 +39,13 @@ export async function POST(request: Request) {
       history = turn.history; replay = turn.replay;
       if (!replay) {
         try {
-          const quota = await consumeAskQuota(request);
+          const quota = await authorizeProductAsk(request);
           setCookie = quota.setCookie ?? setCookie;
+          askProviders = quota.providers;
         } catch (error) {
-          if (error instanceof QuotaError) {
+          if (error instanceof QuotaError || error instanceof AiLoginRequiredError) {
             const response = apiError(error);
-            const cookie = error.setCookie ?? setCookie;
+            const cookie = ('setCookie' in error ? error.setCookie : undefined) ?? setCookie;
             if (cookie) response.headers.append('set-cookie', cookie);
             return response;
           }
@@ -77,12 +79,13 @@ export async function POST(request: Request) {
     }
     if (!conversationId && !replay) {
       try {
-        const quota = await consumeAskQuota(request);
+        const quota = await authorizeProductAsk(request);
         setCookie = quota.setCookie ?? setCookie;
+        askProviders = quota.providers;
       } catch (error) {
-        if (error instanceof QuotaError) {
+        if (error instanceof QuotaError || error instanceof AiLoginRequiredError) {
           const response = apiError(error);
-          const cookie = error.setCookie ?? setCookie;
+          const cookie = ('setCookie' in error ? error.setCookie : undefined) ?? setCookie;
           if (cookie) response.headers.append('set-cookie', cookie);
           return response;
         }
@@ -115,6 +118,7 @@ export async function POST(request: Request) {
       readingLevel: input.readingLevel,
       modelId: input.modelId,
       readerMemory: input.readerMemory,
+      providers: askProviders,
     };
     if (!input.stream) {
       const result = replay ?? await generateAnswer(context!, history, request.signal, undefined, answerOpts);

@@ -7,15 +7,25 @@ import {
   appSessionUsername,
   appUserRole,
   ensureGuestSession,
+  isAdmin,
   validAppCredentials,
 } from '@/lib/auth';
+import type { LlmProvider } from '@/lib/llm-providers';
+import { getUserLlmPublic, loadUserLlmProvider } from '@/lib/user-llm';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number, options: { N: number; r: number; p: number }) => Promise<Buffer>;
 
-export const GUEST_DAILY_ASK_LIMIT = 9;
-export const REGISTERED_ASK_LIMIT = 100;
+/** Guests cannot use AI; kept at 0 for compatibility with older UI checks. */
+export const GUEST_DAILY_ASK_LIMIT = 0;
+/** Daily cap when a registered user uses the system-configured AI (Asia/Shanghai day). */
+export const SYSTEM_AI_DAILY_ASK_LIMIT = 10;
+/** Legacy cumulative default in older app_users.quota_limit rows. */
+export const LEGACY_REGISTERED_ASK_LIMIT = 100;
+/** @deprecated alias of SYSTEM_AI_DAILY_ASK_LIMIT */
+export const REGISTERED_ASK_LIMIT = SYSTEM_AI_DAILY_ASK_LIMIT;
 export const SUGGEST_REGISTER_AFTER = 3;
-export const DEFAULT_USER_QUOTA = REGISTERED_ASK_LIMIT;
+/** New accounts store the daily system-AI cap in quota_limit. */
+export const DEFAULT_USER_QUOTA = SYSTEM_AI_DAILY_ASK_LIMIT;
 
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fff]{2,32}$/;
 const SCRYPT_N = 16384;
@@ -33,12 +43,35 @@ export type QuotaState = {
   unlimited: boolean;
   suggestRegister: boolean;
   remaining: number | null;
+  aiAllowed: boolean;
+  customLlmConfigured: boolean;
+  adminSession: boolean;
 };
 
 export class QuotaError extends ApiError {
   constructor(message: string, public quota: QuotaState, public setCookie?: string) {
     super(429, message, { code: 'quota_exceeded', quota });
   }
+}
+
+export const AI_LOGIN_REQUIRED_MESSAGE = '注册或登录后才能使用 AI。';
+
+export class AiLoginRequiredError extends ApiError {
+  constructor(message = AI_LOGIN_REQUIRED_MESSAGE, public quota?: QuotaState, public setCookie?: string) {
+    super(401, message, { code: 'ai_login_required', ...(quota ? { quota } : {}) });
+  }
+}
+
+/**
+ * Map stored quota_limit to the daily system-AI cap.
+ * - unlimited / UNLIMITED_TOKEN_USERS → no daily cap
+ * - legacy default 100 → daily 10 (must not stay cumulative 100)
+ * - any other admin-edited value → that value as the daily system-AI cap
+ */
+export function resolveSystemAiDailyLimit(quotaLimit: number | null | undefined, unlimited: boolean) {
+  if (unlimited) return null;
+  if (quotaLimit == null || quotaLimit === LEGACY_REGISTERED_ASK_LIMIT) return SYSTEM_AI_DAILY_ASK_LIMIT;
+  return Math.max(1, Math.floor(quotaLimit));
 }
 
 export const ACCOUNT_DISABLED_MESSAGE = '该账号已停用，如需恢复请联系管理员。';
@@ -108,8 +141,8 @@ export async function verifyPassword(password: string, stored: string) {
 }
 
 function quotaMessage(role: AccountRole) {
-  if (role === 'guest') return '今日对话已超过限额。查看不限次数。可联系管理员修改配额。';
-  return '已超过对话限额，可联系管理员修改配额。';
+  if (role === 'guest') return AI_LOGIN_REQUIRED_MESSAGE;
+  return '今天使用系统配置 AI 的次数已用完。若已配置自己的模型，可改用自己的接口。';
 }
 
 function buildState(input: {
@@ -118,17 +151,27 @@ function buildState(input: {
   askCount: number;
   askLimit: number | null;
   unlimited: boolean;
+  aiAllowed?: boolean;
+  customLlmConfigured?: boolean;
+  adminSession?: boolean;
 }): QuotaState {
-  const remaining = input.unlimited || input.askLimit == null ? null : Math.max(0, input.askLimit - input.askCount);
+  const remaining = (input.unlimited || input.askLimit == null) ? null : Math.max(0, input.askLimit - input.askCount);
   return {
-    ...input,
+    role: input.role,
+    username: input.username,
+    askCount: input.askCount,
+    askLimit: input.askLimit,
+    unlimited: input.unlimited,
     suggestRegister: shouldSuggestRegister(input.role, input.askCount),
     remaining,
+    aiAllowed: input.aiAllowed ?? (input.role === 'user' || Boolean(input.adminSession)),
+    customLlmConfigured: Boolean(input.customLlmConfigured),
+    adminSession: Boolean(input.adminSession),
   };
 }
 
 function subjectKey(role: AccountRole, username: string | null, ownerKey: string, day: string) {
-  if (role === 'user' && username) return `user:${usernameKey(username)}`;
+  if (role === 'user' && username) return `user-system:${usernameKey(username)}:${day}`;
   return `guest:${ownerKey}:${day}`;
 }
 
@@ -162,7 +205,7 @@ async function loadUserQuota(username: string) {
   const account = await loadUserAccount(username);
   if (account && isDisabledAccount(account.disabled_at)) throw new AccountDisabledError();
   const unlimited = isUnlimitedUsername(username) || Boolean(account?.unlimited);
-  const askLimit = unlimited ? null : (account?.quota_limit ?? DEFAULT_USER_QUOTA);
+  const askLimit = resolveSystemAiDailyLimit(account?.quota_limit, unlimited);
   return { askLimit, unlimited };
 }
 
@@ -174,51 +217,206 @@ async function readCount(key: string) {
 
 export async function peekAskQuota(request: Request): Promise<{ state: QuotaState; setCookie?: string }> {
   await ensureBackendSchema();
+  const adminSession = isAdmin(request);
   const username = appSessionUsername(request);
+  if (adminSession && !username) {
+    return {
+      state: buildState({
+        role: 'guest',
+        username: null,
+        askCount: 0,
+        askLimit: null,
+        unlimited: true,
+        aiAllowed: true,
+        customLlmConfigured: false,
+        adminSession: true,
+      }),
+    };
+  }
   if (username) {
     const { askLimit, unlimited } = await loadUserQuota(username);
-    const askCount = await readCount(subjectKey('user', username, '', ''));
-    return { state: buildState({ role: 'user', username, askCount, askLimit, unlimited }) };
+    const day = shanghaiDate();
+    const askCount = unlimited ? 0 : await readCount(subjectKey('user', username, '', day));
+    const custom = await getUserLlmPublic(username);
+    return {
+      state: buildState({
+        role: 'user',
+        username,
+        askCount,
+        askLimit: adminSession ? null : askLimit,
+        unlimited: adminSession || unlimited,
+        aiAllowed: true,
+        customLlmConfigured: custom.configured,
+        adminSession,
+      }),
+    };
   }
   const guest = ensureGuestSession(request);
-  const day = shanghaiDate();
-  const askCount = await readCount(subjectKey('guest', null, guest.owner, day));
   return {
-    state: buildState({ role: 'guest', username: null, askCount, askLimit: GUEST_DAILY_ASK_LIMIT, unlimited: false }),
+    state: buildState({
+      role: 'guest',
+      username: null,
+      askCount: 0,
+      askLimit: 0,
+      unlimited: false,
+      aiAllowed: false,
+      customLlmConfigured: false,
+      adminSession: false,
+    }),
     setCookie: guest.setCookie,
   };
 }
 
-export async function consumeAskQuota(request: Request): Promise<{ state: QuotaState; setCookie?: string }> {
+export type AskAuthorization = {
+  state: QuotaState;
+  setCookie?: string;
+  /** null → use system parseLlmProviders(); otherwise call only these providers. */
+  providers: LlmProvider[] | null;
+  usingCustomLlm: boolean;
+};
+
+/**
+ * Gate every product-facing model call.
+ * - Guest: rejected (browse-only).
+ * - Admin session: system LLM, unlimited.
+ * - Registered + own LLM: own LLM, no daily system count.
+ * - Registered + system LLM: Asia/Shanghai daily SYSTEM_AI_DAILY_ASK_LIMIT (or mapped quota_limit).
+ */
+export async function authorizeProductAsk(request: Request): Promise<AskAuthorization> {
   await ensureBackendSchema();
-  const username = appSessionUsername(request);
-  if (username) {
-    const { askLimit, unlimited } = await loadUserQuota(username);
-    const key = subjectKey('user', username, '', '');
-    const result = await incrementCounter(key, askLimit);
-    if (result == null) {
-      const askCount = await readCount(key);
-      throw new QuotaError(quotaMessage('user'), buildState({ role: 'user', username, askCount, askLimit, unlimited: false }));
+  const adminSession = isAdmin(request);
+  if (adminSession) {
+    const username = appSessionUsername(request);
+    const custom = username ? await getUserLlmPublic(username) : { configured: false };
+    // Admin may still prefer personal LLM if configured as a registered user, but is never rate-limited.
+    if (username) {
+      const provider = await loadUserLlmProvider(username);
+      if (provider) {
+        return {
+          state: buildState({
+            role: 'user',
+            username,
+            askCount: 0,
+            askLimit: null,
+            unlimited: true,
+            aiAllowed: true,
+            customLlmConfigured: true,
+            adminSession: true,
+          }),
+          providers: [provider],
+          usingCustomLlm: true,
+        };
+      }
     }
-    return { state: buildState({ role: 'user', username, askCount: result, askLimit, unlimited }) };
+    return {
+      state: buildState({
+        role: username ? 'user' : 'guest',
+        username,
+        askCount: 0,
+        askLimit: null,
+        unlimited: true,
+        aiAllowed: true,
+        customLlmConfigured: Boolean(custom.configured),
+        adminSession: true,
+      }),
+      providers: null,
+      usingCustomLlm: false,
+    };
   }
 
-  const guest = ensureGuestSession(request);
+  const username = appSessionUsername(request);
+  if (!username) {
+    const guest = ensureGuestSession(request);
+    const state = buildState({
+      role: 'guest',
+      username: null,
+      askCount: 0,
+      askLimit: 0,
+      unlimited: false,
+      aiAllowed: false,
+      customLlmConfigured: false,
+      adminSession: false,
+    });
+    throw new AiLoginRequiredError(AI_LOGIN_REQUIRED_MESSAGE, state, guest.setCookie);
+  }
+
+  const customProvider = await loadUserLlmProvider(username);
+  const { askLimit, unlimited } = await loadUserQuota(username);
   const day = shanghaiDate();
-  const key = subjectKey('guest', null, guest.owner, day);
-  const result = await incrementCounter(key, GUEST_DAILY_ASK_LIMIT);
+  const key = subjectKey('user', username, '', day);
+  const askCount = unlimited ? 0 : await readCount(key);
+
+  if (customProvider) {
+    return {
+      state: buildState({
+        role: 'user',
+        username,
+        askCount,
+        askLimit,
+        unlimited,
+        aiAllowed: true,
+        customLlmConfigured: true,
+        adminSession: false,
+      }),
+      providers: [customProvider],
+      usingCustomLlm: true,
+    };
+  }
+
+  // System AI path: consume daily counter (unless unlimited).
+  if (unlimited || askLimit == null) {
+    const result = await incrementCounter(key, null);
+    return {
+      state: buildState({
+        role: 'user',
+        username,
+        askCount: result,
+        askLimit: null,
+        unlimited: true,
+        aiAllowed: true,
+        customLlmConfigured: false,
+        adminSession: false,
+      }),
+      providers: null,
+      usingCustomLlm: false,
+    };
+  }
+
+  const result = await incrementCounter(key, askLimit);
   if (result == null) {
-    const askCount = await readCount(key);
-    throw new QuotaError(
-      quotaMessage('guest'),
-      buildState({ role: 'guest', username: null, askCount, askLimit: GUEST_DAILY_ASK_LIMIT, unlimited: false }),
-      guest.setCookie,
-    );
+    const current = await readCount(key);
+    const state = buildState({
+      role: 'user',
+      username,
+      askCount: current,
+      askLimit,
+      unlimited: false,
+      aiAllowed: true,
+      customLlmConfigured: false,
+      adminSession: false,
+    });
+    throw new QuotaError(quotaMessage('user'), state);
   }
   return {
-    state: buildState({ role: 'guest', username: null, askCount: result, askLimit: GUEST_DAILY_ASK_LIMIT, unlimited: false }),
-    setCookie: guest.setCookie,
+    state: buildState({
+      role: 'user',
+      username,
+      askCount: result,
+      askLimit,
+      unlimited: false,
+      aiAllowed: true,
+      customLlmConfigured: false,
+      adminSession: false,
+    }),
+    providers: null,
+    usingCustomLlm: false,
   };
+}
+
+/** @deprecated Prefer authorizeProductAsk. Kept for older call sites during transition. */
+export async function consumeAskQuota(request: Request): Promise<{ state: QuotaState; setCookie?: string }> {
+  const auth = await authorizeProductAsk(request);
+  return { state: auth.state, setCookie: auth.setCookie };
 }
 
 async function incrementCounter(key: string, limit: number | null) {

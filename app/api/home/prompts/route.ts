@@ -1,5 +1,6 @@
 import { ensureConversationOwner } from '@/lib/auth';
 import { apiError, readObject, requiredText } from '@/lib/api';
+import { authorizeProductAsk, AiLoginRequiredError, QuotaError } from '@/lib/app-account';
 import {
   generateAndStoreHomePrompts,
   readGuestHomePrompts,
@@ -58,6 +59,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await authorizeProductAsk(request);
     const { owner, setCookie } = ensureConversationOwner(request);
     const body = await readObject(request);
     const question = requiredText(body.question, 'question', 200);
@@ -72,13 +74,19 @@ export async function POST(request: Request) {
       companyName,
       industryGroup,
       peers,
+      providers: auth.providers,
     });
     return withCookie(
-      { questions: result.questions, mode: result.mode, sourceQuestion: question },
+      { questions: result.questions, mode: result.mode, sourceQuestion: question, quota: auth.state },
       200,
-      setCookie,
+      auth.setCookie ?? setCookie,
     );
   } catch (error) {
+    if (error instanceof QuotaError || error instanceof AiLoginRequiredError) {
+      const response = apiError(error);
+      if (error.setCookie) response.headers.append('set-cookie', error.setCookie);
+      return response;
+    }
     return apiError(error);
   }
 }

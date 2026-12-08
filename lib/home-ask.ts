@@ -36,10 +36,13 @@ async function generateHomeAskLlm(opts: {
   maxTokens: number;
   clipMax: number;
   modelId?: string;
+  providers?: import('./llm-providers').LlmProvider[] | null;
 }): Promise<string | null> {
-  if (!llmConfigured()) return null;
-  const configured = parseLlmProviders();
-  const providers = selectPinnedProviders(configured, opts.modelId) ?? orderVerdictProviders(configured).slice(0, 2);
+  const configured = opts.providers?.length ? opts.providers : parseLlmProviders();
+  if (!configured.length) return null;
+  const providers = opts.providers?.length
+    ? opts.providers
+    : (selectPinnedProviders(configured, opts.modelId) ?? orderVerdictProviders(configured).slice(0, 2));
   const body = {
     temperature: 0.3,
     max_tokens: opts.maxTokens,
@@ -87,6 +90,7 @@ export async function generateHomeAskAnswer(input: {
   modelId?: string;
   readingLevel?: ReadingLevel;
   readerMemory?: string;
+  providers?: import('./llm-providers').LlmProvider[] | null;
 }): Promise<HomeRosterAnswer> {
   const mode: HomeAskMode = input.mode === 'chitchat' ? 'chitchat' : 'roster';
   const style = [
@@ -106,6 +110,7 @@ export async function generateHomeAskAnswer(input: {
       maxTokens: 480,
       clipMax: spoken ? 80 : 160,
       modelId: input.modelId,
+      providers: input.providers,
     });
     if (llm) return { answer: llm, mode: 'llm' };
     return { answer: homeChitchatFallback(), mode: 'local' };
@@ -122,6 +127,7 @@ export async function generateHomeAskAnswer(input: {
     maxTokens: 220,
     clipMax: 280,
     modelId: input.modelId,
+      providers: input.providers,
   });
   if (llm) {
     const openCode = extractOpenCodeFromAnswer(llm, input.rows);

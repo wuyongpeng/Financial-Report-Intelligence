@@ -72,8 +72,8 @@ export function canClearDbUnlimited(source: AdminUserUnlimitedSource) {
 
 export function parseQuotaLimit(value: unknown) {
   const raw = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.trim()) : NaN;
-  if (!Number.isInteger(raw) || raw <= 0) throw new Error('额度须为正整数');
-  if (raw > 1_000_000) throw new Error('额度不能超过 1000000');
+  if (!Number.isInteger(raw) || raw <= 0) throw new Error('每日系统 AI 次数须为正整数');
+  if (raw > 1_000_000) throw new Error('每日系统 AI 次数不能超过 1000000');
   return raw;
 }
 

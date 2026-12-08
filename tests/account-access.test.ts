@@ -33,12 +33,12 @@ test('guest avatar panel uses the specified copy and has a login action', () => 
   assert.match(source, /没有账号？去注册/);
   assert.match(css, /acc-switch\.is-link/);
   assert.match(css, /#3064db/);
-  assert.match(source, /今日剩余对话/);
-  assert.match(source, /今日可对话 9 次/);
+  assert.match(source, /系统 AI 今日剩余|可浏览财报/);
+  assert.doesNotMatch(source, /今日可对话 9 次/);
   assert.match(source, /strokeDasharray/);
   assert.match(source, /建议注册/);
   assert.match(source, /超过限额/);
-  assert.match(source, /可联系管理员修改配额/);
+  assert.doesNotMatch(source, /可联系管理员修改配额/);
   assert.match(source, /不想注册也可以关闭此窗口/);
   assert.doesNotMatch(css, /#dc2626|#e11d48|#ef4444|cd-red/);
 });
@@ -55,22 +55,22 @@ test('avatar menu absorbs overflow actions and expands 了解更多 downward in 
 
   assert.match(source, /账号设置/);
   assert.match(source, /发送反馈/);
-  assert.match(source, /了解更多/);
+  assert.doesNotMatch(source, /了解更多/);
   assert.match(source, /帮助中心/);
   assert.match(source, /服务条款/);
   assert.match(source, /关于Eva/);
   assert.match(source, /href="\/docs"/);
   assert.match(source, /href="\/legal"/);
   assert.match(source, /退出登录/);
-  assert.match(source, /剩余对话 \$\{account\.quota\.remaining\} 次/);
-  assert.match(source, /对话次数不限/);
-  assert.match(source, /注册后可对话 100 次/);
+  assert.match(source, /系统 AI 今日剩余/);
+  assert.match(source, /系统 AI 次数不限/);
+  assert.doesNotMatch(source, /注册后可对话 100 次/);
   assert.match(source, /requestHomeMenuAction\('prefs'\)/);
   assert.match(source, /requestHomeMenuAction\('feedback'\)/);
   assert.match(source, /requestHomeMenuAction\('about'\)/);
-  assert.match(source, /acc-more-group/);
-  assert.match(css, /acc-more-group/);
-  assert.match(css, /acc-item-chevron\.is-open/);
+  assert.doesNotMatch(source, /acc-more-group/);
+  assert.doesNotMatch(source, /acc-item-more/);
+  assert.match(source, /模型设置/);
   assert.match(css, /width:max-content/);
   assert.doesNotMatch(source, /acc-flyout/);
   assert.doesNotMatch(css, /acc-flyout/);
@@ -116,6 +116,8 @@ test('account provider wraps the app and password fields reuse PasswordInput', (
   assert.match(source, /再次输入密码/);
   assert.match(source, /注册成功/);
   assert.match(env, /UNLIMITED_TOKEN_USERS=/);
+  assert.match(env, /ADMIN_PASSWD=/);
+  assert.doesNotMatch(env, /ADMIN_PASSWORD=/);
 });
 
 test('ask routes enforce quota and register route exists', () => {
@@ -123,8 +125,8 @@ test('ask routes enforce quota and register route exists', () => {
   const chat = read('app/api/chat/route.ts');
   const register = read('app/api/auth/register/route.ts');
   const login = read('app/api/auth/login/route.ts');
-  assert.match(homeAsk, /consumeAskQuota/);
-  assert.match(chat, /consumeAskQuota/);
+  assert.match(homeAsk, /authorizeProductAsk/);
+  assert.match(chat, /authorizeProductAsk/);
   assert.match(register, /registerAccount/);
   assert.match(register, /注册成功/);
   assert.match(login, /authenticateAccount/);

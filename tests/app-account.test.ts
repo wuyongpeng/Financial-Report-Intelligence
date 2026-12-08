@@ -3,11 +3,14 @@ import test from 'node:test';
 import { appCookieHeader, appSessionOwner, appSessionUsername, appUserRole, createAppCookie } from '../lib/auth';
 import {
   GUEST_DAILY_ASK_LIMIT,
+  LEGACY_REGISTERED_ASK_LIMIT,
   REGISTERED_ASK_LIMIT,
   SUGGEST_REGISTER_AFTER,
+  SYSTEM_AI_DAILY_ASK_LIMIT,
   hashPassword,
   isUnlimitedUsername,
   parseUnlimitedTokenUsers,
+  resolveSystemAiDailyLimit,
   shanghaiDate,
   shouldSuggestRegister,
   validatePassword,
@@ -15,13 +18,23 @@ import {
   verifyPassword,
 } from '../lib/app-account';
 
-test('guest and registered conversation limits match the product rules', () => {
-  assert.equal(GUEST_DAILY_ASK_LIMIT, 9);
-  assert.equal(REGISTERED_ASK_LIMIT, 100);
+test('guest cannot use AI; registered system AI defaults to 10/day', () => {
+  assert.equal(GUEST_DAILY_ASK_LIMIT, 0);
+  assert.equal(SYSTEM_AI_DAILY_ASK_LIMIT, 10);
+  assert.equal(REGISTERED_ASK_LIMIT, 10);
+  assert.equal(LEGACY_REGISTERED_ASK_LIMIT, 100);
   assert.equal(SUGGEST_REGISTER_AFTER, 3);
   assert.equal(shouldSuggestRegister('guest', 3), false);
   assert.equal(shouldSuggestRegister('guest', 4), true);
   assert.equal(shouldSuggestRegister('user', 4), false);
+});
+
+test('legacy quota_limit 100 maps to daily 10; custom quotas become daily caps; unlimited stays unlimited', () => {
+  assert.equal(resolveSystemAiDailyLimit(100, false), 10);
+  assert.equal(resolveSystemAiDailyLimit(undefined, false), 10);
+  assert.equal(resolveSystemAiDailyLimit(30, false), 30);
+  assert.equal(resolveSystemAiDailyLimit(100, true), null);
+  assert.equal(resolveSystemAiDailyLimit(30, true), null);
 });
 
 test('UNLIMITED_TOKEN_USERS parses comma-separated names case-insensitively', () => {

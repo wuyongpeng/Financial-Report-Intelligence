@@ -1458,7 +1458,7 @@ export default function CrawlOverview({ embedded = false }: { embedded?: boolean
           ) : p.state === 'expected' ? (
             <p>该期目前是<strong>日历缺口</strong>（监控池按披露节奏预留的期次，库里还没有对应公告）。抓取会尝试从交易所/巨潮发现并下载；若公司当期未披露或上市前无此报告，可能仍找不到。</p>
           ) : (
-            <p>将从交易所/巨潮发现并下载该期财报 PDF（采集窗口最早 2025Q1）。</p>
+            <p>将从交易所/巨潮发现并下载该期财报 PDF（采集窗口最早 2025Q3）。</p>
           )}
           {p.title ? <p className="co-confirm-muted">{p.title.replace(/\s+/g, ' ').slice(0, 80)}</p> : null}
         </>
@@ -2092,7 +2092,7 @@ export default function CrawlOverview({ embedded = false }: { embedded?: boolean
             {loading ? '加载中' : ''}
           </span>
           <div className="co-title-actions">
-            <label className={`co-auto-toggle ${!autoCrawlEnabled ? 'paused' : ''}`} title={autoCrawlEnabled ? (coverageReady ? `已开启：初始化完成，每 ${pollIntervalMin} 分钟只扫最近 ${lookbackDays} 天公告；排队下载与解析继续。` : `已开启：先全量补齐 2025Q1 及之后缺口，完成后再只扫最近 ${lookbackDays} 天公告。`) : '已关闭：下载中任务会完成，排队不再自动开始下载；仍会定时扫描新公告与缺口'}>
+            <label className={`co-auto-toggle ${!autoCrawlEnabled ? 'paused' : ''}`} title={autoCrawlEnabled ? (coverageReady ? `已开启：初始化完成，每 ${pollIntervalMin} 分钟只扫最近 ${lookbackDays} 天公告；排队下载与解析继续。` : `已开启：先全量补齐 2025Q3 及之后缺口，完成后再只扫最近 ${lookbackDays} 天公告。`) : '已关闭：下载中任务会完成，排队不再自动开始下载；仍会定时扫描新公告与缺口'}>
               <span>自动抓取</span>
               <button
                 type="button"
@@ -2127,7 +2127,7 @@ export default function CrawlOverview({ embedded = false }: { embedded?: boolean
               </svg>
               <span className="co-ops-tip" role="tooltip">
                 <strong>采集说明</strong>
-                <p className="co-ops-tip-lead">先全量补齐 2025Q1 及之后缺口：找到下载源进入排队下载，下完自动排队解析。全部扫过且不再缺可补期次后进入已初始化，默认只扫最近 {lookbackDays} 天公告。关闭后仍扫描公告，但排队不再自动开始下载。</p>
+                <p className="co-ops-tip-lead">先全量补齐 2025Q3 及之后缺口：找到下载源进入排队下载，下完自动排队解析。全部扫过且不再缺可补期次后进入已初始化，默认只扫最近 {lookbackDays} 天公告。关闭后仍扫描公告，但排队不再自动开始下载。</p>
                 <ul>
                   <li><em>自动抓取</em><span>{autoCrawlEnabled ? '开' : '关'}</span></li>
                   <li><em>自动智析</em><span>{autoVerdictEnabled ? '开' : '关'}</span></li>
@@ -2138,7 +2138,7 @@ export default function CrawlOverview({ embedded = false }: { embedded?: boolean
                   <li><em>下载间隔</em><span>{downloadPauseSec} 秒</span></li>
                   <li><em>轮询间隔</em><span>{pollIntervalMin} 分钟</span></li>
                   <li><em>超时</em><span>下载/解析各 5 分钟 · 智析首字 30 秒 / 整段 5 分钟</span></li>
-                  <li><em>采集窗口</em><span>{coverageReady ? `近 ${lookbackDays} 天公告` : '最早 2025Q1'}</span></li>
+                  <li><em>采集窗口</em><span>{coverageReady ? `近 ${lookbackDays} 天公告` : '最早 2025Q3'}</span></li>
                 </ul>
               </span>
             </span>

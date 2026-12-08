@@ -1,6 +1,6 @@
 import type { QuotaState } from '@/lib/app-account';
 
-export type AccountDialog = 'login' | 'register' | 'suggest' | 'quota' | 'restricted' | null;
+export type AccountDialog = 'login' | 'register' | 'suggest' | 'quota' | 'restricted' | 'model' | null;
 
 export type AccountView = {
   ready: boolean;
@@ -87,6 +87,11 @@ export async function refreshAccount() {
 
 export async function handleAskResponse(response: Response) {
   const body = await response.json().catch(() => ({})) as { code?: string; quota?: QuotaState; error?: string; answer?: string; openCode?: string | null; mode?: string };
+  if (response.status === 401 || body.code === 'ai_login_required') {
+    applyQuota(body.quota);
+    setView({ dialog: 'restricted', error: body.error || '' });
+    return { kind: 'auth' as const, body };
+  }
   if (response.status === 429 || body.code === 'quota_exceeded') {
     applyQuota(body.quota);
     setView({ dialog: 'quota', error: '' });
@@ -99,6 +104,11 @@ export async function handleAskResponse(response: Response) {
 }
 
 export function handleQuotaFailure(body: { code?: string; quota?: QuotaState | unknown; error?: string }) {
+  if (body.code === 'ai_login_required') {
+    applyQuota(body.quota as QuotaState | undefined);
+    setView({ dialog: 'restricted', error: body.error || '' });
+    return true;
+  }
   if (body.code === 'quota_exceeded' || body.quota) {
     applyQuota(body.quota as QuotaState | undefined);
     setView({ dialog: 'quota', error: '' });

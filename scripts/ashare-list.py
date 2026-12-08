@@ -233,32 +233,31 @@ def fetch_eastmoney_hs() -> list[dict]:
     return out
 
 
-def fetch_bse_sina() -> list[dict]:
-    """北交所上市证券（新浪 hs_bjs；东财旧 t:13 已失效）。"""
-    out, seen = [], set()
-    for page in range(1, 80):
-        url = (
-            "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
-            "Market_Center.getHQNodeData"
-            f"?page={page}&num=80&sort=symbol&asc=1&node=hs_bjs&symbol=&_s_r_a=page"
-        )
-        raw = get(url, "https://finance.sina.com.cn/").decode()
-        if not raw or raw.strip() in ("[]", "null"):
-            break
-        part = json.loads(raw)
-        if not part:
-            break
-        for row in part:
-            code = str(row.get("code") or "").zfill(6)
-            name = str(row.get("name") or "").strip()
-            if code.isdigit() and len(code) == 6 and code not in seen and name:
-                seen.add(code)
-                out.append(
-                    {"code": code, "name": name, "exchange": "BSE", "list_date": ""}
-                )
-        time.sleep(0.12)
+def fetch_bse_list() -> list[dict]:
+    """北交所上市证券。完整列表 URL 由环境变量 ASHARE_BSE_LIST_URL 提供；未设置则跳过。"""
+    import os
+    url = (os.environ.get("ASHARE_BSE_LIST_URL") or "").strip()
+    referer = (os.environ.get("ASHARE_BSE_LIST_REFERER") or "").strip() or None
+    if not url:
+        print("skip bse list: set ASHARE_BSE_LIST_URL", flush=True)
+        return []
+    out: list[dict] = []
+    try:
+        raw = get(url, referer).decode()
+        data = json.loads(raw) if raw else []
+        if not isinstance(data, list):
+            return []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            code = str(item.get("code") or item.get("symbol") or "").zfill(6)[-6:]
+            name = str(item.get("name") or item.get("cn_name") or "").strip()
+            if re.fullmatch(r"\d{6}", code) and name:
+                out.append({"code": code, "name": name, "exchange": "BSE", "list_date": ""})
+    except Exception as exc:
+        print(f"bse list failed: {exc}", flush=True)
+        return []
     return out
-
 
 def fetch_bse_eastmoney() -> list[dict]:
     """北交所备用：东财 fs=m:0+t:81。"""
@@ -333,7 +332,7 @@ def main() -> int:
     absorb("sse", fetch_sse)
     absorb("szse", fetch_szse)
     absorb("eastmoney-hs", fetch_eastmoney_hs)
-    absorb("bse-sina", fetch_bse_sina)
+    absorb("bse-list", fetch_bse_list)
     if not any(r["exchange"] == "BSE" for r in rows):
         absorb("bse-eastmoney", fetch_bse_eastmoney)
 

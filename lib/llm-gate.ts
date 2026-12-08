@@ -240,7 +240,7 @@ async function fetchFromProvider(
       options.signal?.removeEventListener('abort', onAbort);
     };
     try {
-      last = await fetch(url, { method: 'POST', signal: controller.signal, headers, body: payload });
+      last = await fetch(url, { method: 'POST', signal: controller.signal, headers, body: payload, redirect: 'error' });
     } catch (error) {
       release();
       throw error;
@@ -306,9 +306,11 @@ export async function withLlmSlot<T>(
 
 export async function fetchChatCompletions(
   body: unknown,
-  options: { signal?: AbortSignal; timeoutMs?: number; modelId?: string } = {},
+  options: { signal?: AbortSignal; timeoutMs?: number; modelId?: string; providers?: import('./llm-providers').LlmProvider[] | null } = {},
 ): Promise<Response> {
-  const providers = selectPinnedProviders(parseLlmProviders(), options.modelId) ?? orderedProviders();
+  const providers = options.providers?.length
+    ? options.providers
+    : (selectPinnedProviders(parseLlmProviders(), options.modelId) ?? orderedProviders());
   if (!providers.length) throw new Error('LLM_BASE_URL is not configured');
   const timeoutMs = options.timeoutMs ?? 60_000;
   let last: Response | undefined;

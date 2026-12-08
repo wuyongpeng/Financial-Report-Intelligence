@@ -1,3 +1,5 @@
+import { authorizeProductAsk, AiLoginRequiredError, QuotaError } from '@/lib/app-account';
+import { apiError } from '@/lib/api';
 import { getDb } from '@/lib/db';
 import { contextualFollowups, mergeFollowups, parseFollowupQuestions } from '@/lib/chat-followups';
 import { fetchChatCompletionsFrom } from '@/lib/llm-gate';
@@ -25,9 +27,10 @@ function followupPrompt(input: {
 要求：每行一个中文问题，以问号结尾，不超过 24 个汉字；三个问题角度不同（原因/对比/原文证据或结构）；禁止重复已问过的问题；禁止输出「本期营业收入是多少」「本期归母净利润是多少」这类与本轮无关的套话。`;
 }
 
-async function generate(prompt: string, asked: string[]) {
-  if (!llmConfigured()) return null;
-  const providers = orderVerdictProviders(parseLlmProviders()).slice(0, 2);
+async function generate(prompt: string, asked: string[], overrideProviders?: import('@/lib/llm-providers').LlmProvider[] | null) {
+  const configured = overrideProviders?.length ? overrideProviders : parseLlmProviders();
+  if (!configured.length) return null;
+  const providers = overrideProviders?.length ? overrideProviders : orderVerdictProviders(configured).slice(0, 2);
   const body = {
     temperature: 0.4,
     max_tokens: 220,
@@ -66,6 +69,8 @@ async function generate(prompt: string, asked: string[]) {
 }
 
 export async function POST(request: Request) {
+  try {
+    const auth = await authorizeProductAsk(request);
   const body = await request.json().catch(() => ({})) as { reportId?: string; question?: string; answer?: string; asked?: string[] };
   if (!body.reportId || !body.question?.trim()) return Response.json({ error: '缺少 reportId 或 question' }, { status: 400 });
   const asked = [body.question, ...(body.asked ?? [])].filter((q): q is string => Boolean(q));
@@ -86,10 +91,20 @@ export async function POST(request: Request) {
     question: body.question,
     answer: body.answer ?? '',
     asked,
-  }), asked);
+  }), asked, auth.providers);
   const questions = mergeFollowups(generated ?? [], contextualFollowups(body.question, body.answer ?? '', asked));
+  const headers = new Headers({ 'cache-control': 'no-store' });
+  if (auth.setCookie) headers.append('set-cookie', auth.setCookie);
   return Response.json(
-    { questions, mode: generated?.length ? 'llm' : 'contextual' },
-    { headers: { 'cache-control': 'no-store' } },
+    { questions, mode: generated?.length ? 'llm' : 'contextual', quota: auth.state },
+    { headers },
   );
+  } catch (error) {
+    if (error instanceof QuotaError || error instanceof AiLoginRequiredError) {
+      const response = apiError(error);
+      if (error.setCookie) response.headers.append('set-cookie', error.setCookie);
+      return response;
+    }
+    return apiError(error);
+  }
 }

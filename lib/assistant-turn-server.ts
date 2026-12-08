@@ -21,7 +21,7 @@ export function assistantTurnSystemPrompt(surface: 'home' | 'report') {
 }
 
 export async function resolveAssistantTurn(input: {
-  question: string; surface: 'home' | 'report'; history: Array<{ role: 'user' | 'assistant'; content: string }>; context?: string; modelId?: string;
+  question: string; surface: 'home' | 'report'; history: Array<{ role: 'user' | 'assistant'; content: string }>; context?: string; modelId?: string; providers?: import('./llm-providers').LlmProvider[] | null;
 }, signal: AbortSignal): Promise<AssistantTurn> {
   const started = Date.now();
   const fail = (reason: AssistantTurnFailure, status?: number): AssistantTurn => {
@@ -29,10 +29,12 @@ export async function resolveAssistantTurn(input: {
     return unavailableAssistantTurn(reason);
   };
   if (signal.aborted) return fail('cancelled');
-  if (!llmConfigured()) return fail('not_configured');
+  const override = input.providers;
+  if (!(override?.length) && !llmConfigured()) return fail('not_configured');
   // Respect the configured interactive primary, not the background verdict ranking.
-  const providers = parseLlmProviders();
-  const provider = selectPinnedProviders(providers, input.modelId)?.[0] ?? providers[0];
+  // Registered users may supply their own provider; otherwise use system config.
+  const providers = override?.length ? override : parseLlmProviders();
+  const provider = override?.length ? override[0] : (selectPinnedProviders(providers, input.modelId)?.[0] ?? providers[0]);
   if (!provider) return fail('not_configured');
   const timeoutMs = 12_000;
   const timeout = AbortSignal.timeout(timeoutMs);

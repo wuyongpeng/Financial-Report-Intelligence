@@ -1,10 +1,10 @@
 import { periodFromTitle } from './ingest-period';
 
 /**
- * Absolute collect floor: never discover/download filings older than 2025Q1.
+ * Absolute collect floor: never discover/download filings older than 2025Q3.
  * Applies to auto worker and 数据采集 manual crawl alike.
  */
-export const COLLECT_MIN_PERIOD = '2025Q1';
+export const COLLECT_MIN_PERIOD = '2025Q3';
 
 /** @deprecated alias — keep call sites working */
 export function autoCutoffPeriod(_now = new Date()): string {
@@ -26,14 +26,14 @@ export function announcementMeetsAutoCutoff(title: string, publishedAt: unknown,
   return periodMeetsAutoCutoff(periodFromTitle(title, publishedAt), now);
 }
 
-/** Search window from 2025-01-01 (covers 2025Q1 filings). */
+/** Search window from 2025-01-01 (covers 2025Q3 filings). */
 export function autoCollectSearchDays(now = new Date()): number {
-  const start = new Date(2025, 0, 1);
+  const start = new Date(2025, 9, 1);
   const days = Math.ceil((now.getTime() - start.getTime()) / 86400000) + 21;
   return Math.min(Math.max(days, 120), 900);
 }
 
-/** Manual history also stops at 2025Q1 — same day window as auto. */
+/** Manual history also stops at 2025Q3 — same day window as auto. */
 export const MANUAL_HISTORY_DAYS = autoCollectSearchDays();
 
 /** Calendar month in Shanghai. Server TZ must not decide when a filing season starts. */
@@ -91,7 +91,7 @@ function rowCountsTowardCoverage(status: string) {
   return status !== 'auto_skipped';
 }
 
-/** Expected 2025Q1+ periods that have no local announcement yet (so they belong on the pending-download hunt list). */
+/** Expected 2025Q3+ periods that have no local announcement yet (so they belong on the pending-download hunt list). */
 export function missingExpectedPeriods(
   rows: CoverageRow[],
   expected = expectedPeriodsThroughLatest(),

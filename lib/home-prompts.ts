@@ -58,9 +58,11 @@ function homePromptBody(input: {
 可围绕同一主题换同行业其他公司，或对比两家；禁止重复用户原问；不要编号、不要解释、不要投资建议。`;
 }
 
-async function generateWithLlm(prompt: string, exclude: string[]) {
-  if (!llmConfigured()) return null;
-  const providers = orderVerdictProviders(parseLlmProviders()).slice(0, 2);
+async function generateWithLlm(prompt: string, exclude: string[], overrideProviders?: import("./llm-providers").LlmProvider[] | null) {
+  if (!(overrideProviders?.length) && !llmConfigured()) return null;
+  const configured = overrideProviders?.length ? overrideProviders : parseLlmProviders();
+  if (!configured.length) return null;
+  const providers = overrideProviders?.length ? overrideProviders : orderVerdictProviders(configured).slice(0, 2);
   const body = {
     temperature: 0.5,
     max_tokens: 260,
@@ -166,9 +168,10 @@ export async function generateAndStoreHomePrompts(input: {
   companyCode?: string;
   industryGroup?: string | null;
   peers?: HomePromptPeer[];
+  providers?: import('./llm-providers').LlmProvider[] | null;
 }) {
   const exclude = [input.question];
-  const generated = await generateWithLlm(homePromptBody(input), exclude);
+  const generated = await generateWithLlm(homePromptBody(input), exclude, input.providers);
   const fallback = contextualHomePrompts(input);
   const questions = mergeHomePromptLists(generated ?? [], fallback, exclude);
   if (!questions.length) return { questions: [] as string[], mode: 'empty' as const };

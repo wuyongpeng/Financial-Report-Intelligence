@@ -778,7 +778,7 @@ export async function processBacklog(options: {
         const token = periodFromTitle(record.title, record.published_at).toUpperCase();
         if (!periodFilter.has(token)) continue;
       }
-      // Never download filings older than 2025Q1 (auto + manual).
+      // Never download filings older than 2025Q3 (auto + manual).
       // Already-downloaded PDFs may still be parsed.
       if (!record.pdf_key && !announcementMeetsAutoCutoff(record.title, record.published_at)) {
         skippedCutoff += 1;
@@ -786,7 +786,7 @@ export async function processBacklog(options: {
         await db`
           UPDATE announcements
           SET status='auto_skipped',
-              parse_error='早于采集窗口（最早 2025Q1），跳过下载',
+              parse_error='早于采集窗口（最早 2025Q3），跳过下载',
               updated_at=NOW()
           WHERE id=${record.id} AND status IN ('discovered', 'download_failed')
         `;
@@ -1035,7 +1035,7 @@ export async function runIngestion(options: {
     await updateSourceHealth(fetched.health, startedAt);
     const failedSources = Object.entries(fetched.health).filter(([, state]) => !state.ok);
     if (failedSources.length) await sendAlert('财报公告源采集异常', { sources: failedSources.map(([source, state]) => ({ source, error: state.error })) });
-    // Collect from 2025Q1 onward only (auto + manual).
+    // Collect from 2025Q3 onward only (auto + manual).
     const relevant = fetched.announcements.filter((item) => {
       if (!enabledCompanies.has(item.code)) return false;
       return announcementMeetsAutoCutoff(item.title, item.publishedAt);
@@ -1087,7 +1087,7 @@ export async function runIngestion(options: {
 
 
 
-/** Hunt 2025Q1+ gaps until every enabled company has been scanned once, then stop. */
+/** Hunt 2025Q3+ gaps until every enabled company has been scanned once, then stop. */
 export async function fillCoverageGaps(options: { companyLimit?: number; downloadLimit?: number } = {}) {
   const companyLimit = Math.max(1, Math.min(options.companyLimit ?? 8, 12));
   const downloadLimit = Math.max(0, Math.min(options.downloadLimit ?? 0, 3));
@@ -1235,7 +1235,7 @@ export async function prioritizeCompanyCrawl(codes: string[], options: {
 
       const foundRaw = await fetchReportsForCode(code, name, days);
       const periodWanted = new Set((options.periods ?? []).map((p) => p.toUpperCase()));
-      // Skip periods before 2025Q1; if user picked specific periods, only enqueue those.
+      // Skip periods before 2025Q3; if user picked specific periods, only enqueue those.
       const found = foundRaw.filter((item) => {
         if (!announcementMeetsAutoCutoff(item.title, item.publishedAt)) return false;
         if (!periodWanted.size) return true;

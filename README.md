@@ -1,6 +1,6 @@
 # 财报智析台 V1：单 VM 部署
 
-这是一个可单机交付的 V1：网页、10 分钟增量采集 Worker、PostgreSQL 和本地 PDF 归档都运行在同一台虚机上。Postgres 可按需用 `VM_IP:5432` 直连（内网）；PDF 保存在虚机的 `data/reports` 目录。
+这是一个可单机交付的 V1：网页、增量采集 Worker 和本地 PDF 归档运行在同一台虚机上；PostgreSQL 复用宿主机已有实例上的独立库 `financial_report`（用户 `finance_app`），默认 compose 不再启动自带 Postgres，也不映射宿主机 5432。PDF 保存在虚机的 `data/reports` 目录。
 
 ## 架构
 
@@ -14,7 +14,7 @@
 - 下载策略：低频小批量、明确 `User-Agent` 和来源页 `Referer`；默认每次最多下载 2 份、解析 1 份，源页/PDF 之间有可配置暂停（`PAGE_PAUSE_MS` / `DOWNLOAD_PAUSE_MS`），三源顺序拉取；不绕过验证码或访问控制。遇到失败会记录，下一轮再试。
 - 短链详情：`/[六位代码]`（如 `/300750`），仍兼容 `/?code=`。
 - 解析：PDF 文本/表格解析后以规则提取营收、归母净利润、EPS、ROE，数值、字段名和页码存库。
-- 存储：`db` 服务的数据在 `data/postgres`，PDF 在 `data/reports`，app/worker 共享运行时状态在 `data/runtime`（挂到容器 `/app/.data`）。后续把这两个适配层换为公司 PostgreSQL/S3 即可，不影响页面和采集流程。
+- 存储：数据库通过 `.env` 的 `DATABASE_URL` 连接已有 Postgres 上的 `financial_report`（角色 `finance_app`，勿写入其他项目库）。PDF 在 `data/reports`，app/worker 共享运行时状态在 `data/runtime`（挂到容器 `/app/.data`）。
 
 产品与评测文档见 `/docs`（手动访问；首页无入口），对外四篇：
 
@@ -37,14 +37,29 @@ cd Financial-Report-Intelligence
 cp .env.example .env
 ```
 
-编辑 `.env`，至少替换 `POSTGRES_PASSWORD`、`INTERNAL_INGEST_TOKEN`、`APP_USERNAME`、`APP_PASSWORD`、`APP_SESSION_SECRET`、`ADMIN_PASSWORD` 和 `ADMIN_SESSION_SECRET` 为长随机值；随后启动：
+编辑 `.env`，至少设置 `DATABASE_URL`（指向已有实例上的 `financial_report` / `finance_app`）、`INTERNAL_INGEST_TOKEN`、`APP_USERNAME`、`APP_PASSWORD`、`APP_SESSION_SECRET`、`ADMIN_PASSWD` 和 `ADMIN_SESSION_SECRET` 为长随机值。
+
+共用已有 Postgres 时（推荐，默认 compose 不再启动 `db` 服务）：
 
 ```bash
-mkdir -p data/postgres data/reports data/runtime
+# 1) 仅创建 financial_report + finance_app（需要超级用户；勿动其他库）
+psql "postgresql://postgres@127.0.0.1:5432/postgres" -v ON_ERROR_STOP=1   -v finance_app_password='REPLACE_WITH_LONG_RANDOM'   -f scripts/provision-shared-db.sql
+
+# 2) 只向 financial_report 导入结构（不会自动跑 docker-entrypoint-initdb.d）
+export DATABASE_URL='postgresql://finance_app:REPLACE_WITH_LONG_RANDOM@127.0.0.1:5432/financial_report'
+./scripts/import-financial-report-schema.sh
+```
+
+随后启动 app/worker/caddy（不要 `docker compose down -v`）：
+
+```bash
+mkdir -p data/reports data/runtime
 docker compose up -d --build
 docker compose ps
 docker compose logs -f worker
 ```
+
+本地开发仍可用 `npm run local:db` 起本机临时 Postgres（端口 55432，不参与默认部署）。
 
 首次 Worker 启动会写入 50 家绿色通道公司和官方公告元数据，再进行本轮发现、下载与解析。当前快照包含 50 家公司的 74 份官方报告，其中 8 家黄金样本各覆盖 4 个报告期。用下面命令确认：
 
@@ -57,7 +72,7 @@ curl http://127.0.0.1/api/reports?limit=10
 
 核心阅读与问答默认对普通用户开放。管理员复核入口只在 URL 带 `?admin=1` 时出现，复核 API 仍要求独立管理员会话。
 
-管理员在财报详情点击“管理员复核上线”，首次操作输入 `.env` 的 `ADMIN_PASSWORD`。系统会将四项指标标为已复核、记录复核事件并正式上线。升级到本版后，Worker 会按小批次为历史已解析 PDF 补建原文检索索引。
+管理员在财报详情点击“管理员复核上线”，首次操作输入正确密码（来自环境变量 `ADMIN_PASSWD`）。系统会将四项指标标为已复核、记录复核事件并正式上线。升级到本版后，Worker 会按小批次为历史已解析 PDF 补建原文检索索引。
 
 ## P0 验收
 
@@ -74,7 +89,7 @@ npm run audit:p0
 ```bash
 docker compose logs -f app worker
 docker compose restart worker
-docker compose exec db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select status, count(*) from announcements group by status;"
+psql "$DATABASE_URL" -c "select status, count(*) from announcements group by status;"
 ```
 
 如果某个公开源短暂限流或变更格式，Worker 会保留失败原因并继续处理其他源；不要通过提高频率或伪造浏览器特征来规避限制。生产时先将域名 A/AAAA 记录指向 VM，再在 `.env` 设置 `DOMAIN=你的域名`、`COOKIE_SECURE=true`，执行 `docker compose up -d`；Caddy 会自动申请并续期 HTTPS 证书。以 IP + HTTP 做内网验证时可设置 `COOKIE_SECURE=false`，但不应作为公网正式环境的配置。可选设置 `ALERT_WEBHOOK_URL` 接收任务或数据源失败告警。

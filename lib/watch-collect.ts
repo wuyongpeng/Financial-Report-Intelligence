@@ -1,5 +1,5 @@
 /**
- * Join-monitor collect: start a 2025Q1+ crawl so the user is not stuck on「等待抓取」.
+ * Join-monitor collect: start a 2025Q3+ crawl so the user is not stuck on「等待抓取」.
  * Used by POST /api/companies/watch and the company detail empty state.
  */
 export function watchJoinCrawlOptions() {

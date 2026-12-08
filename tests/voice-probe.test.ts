@@ -14,7 +14,7 @@ import {
   DEFAULT_VOICE_TTS_WS_URL,
 } from '../lib/voice/probe';
 
-test('resolveVoice*Url falls back to defaults and honors overrides', () => {
+test('resolveVoice*Url uses empty built-in defaults and honors env overrides', () => {
   assert.equal(resolveVoiceAsrUrl({}), DEFAULT_VOICE_ASR_WS_URL);
   assert.equal(resolveVoiceTtsUrl({}), DEFAULT_VOICE_TTS_WS_URL);
   assert.equal(
@@ -29,8 +29,8 @@ test('resolveVoice*Url falls back to defaults and honors overrides', () => {
 
 test('voiceWsHost extracts host only', () => {
   assert.equal(
-    voiceWsHost('wss://ai-gateway.intra.weibo.com/v1/passthrough?k=secret'),
-    'ai-gateway.intra.weibo.com',
+    voiceWsHost('wss://voice-gateway.example.com/v1/passthrough?k=secret'),
+    'voice-gateway.example.com',
   );
   assert.equal(voiceWsHost('not a url'), 'invalid-url');
 });

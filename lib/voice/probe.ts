@@ -1,3 +1,4 @@
+/** Voice gateway URLs come only from VOICE_ASR_WS_URL / VOICE_TTS_WS_URL (required). No built-in default host is shipped. */
 /**
  * Server-side voice (ASR/TTS) upstream connectivity probe.
  * Browser never sees API keys; this only reports ok/host/error and safe key shape.
@@ -9,10 +10,10 @@
 import WebSocket from 'ws';
 
 export const DEFAULT_VOICE_ASR_WS_URL =
-  'wss://ai-gateway.intra.weibo.com/v1/passthrough/aigc/websocket?type=volcengine&model_id=volc-asr-v2';
+  '';
 
 export const DEFAULT_VOICE_TTS_WS_URL =
-  'wss://ai-gateway.intra.weibo.com/v1/passthrough/aigc/websocket?type=volcengine&model_id=seed-tts-2.0';
+  '';
 
 export type VoiceEndpointKind = 'asr' | 'tts';
 

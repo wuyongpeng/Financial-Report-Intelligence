@@ -55,17 +55,19 @@ test('guest Set-Cookie omits Secure unless COOKIE_SECURE=true', () => {
   if (previousNodeEnv === undefined) delete (process.env as Record<string, string | undefined>).NODE_ENV; else (process.env as Record<string, string | undefined>).NODE_ENV = previousNodeEnv;
 });
 
-test('validAdminPassword always accepts the built-in default, and also accepts ADMIN_PASSWORD when set', () => {
-  const previous = process.env.ADMIN_PASSWORD;
+test('validAdminPassword only accepts ADMIN_PASSWD; empty env rejects all including former default', () => {
+  const previous = process.env.ADMIN_PASSWD;
+  const legacy = process.env.ADMIN_PASSWORD;
+  delete process.env.ADMIN_PASSWD;
   delete process.env.ADMIN_PASSWORD;
-  assert.equal(validAdminPassword('EVA'), true);
-  assert.equal(validAdminPassword('eva'), false);
-  assert.equal(validAdminPassword('wrong'), false);
-  process.env.ADMIN_PASSWORD = 'custom-admin-pass';
-  assert.equal(validAdminPassword('EVA'), true);
+  assert.equal(validAdminPassword('EVA'), false);
+  assert.equal(validAdminPassword('anything'), false);
+  process.env.ADMIN_PASSWD = 'custom-admin-pass';
+  assert.equal(validAdminPassword('EVA'), false);
   assert.equal(validAdminPassword('custom-admin-pass'), true);
   assert.equal(validAdminPassword('nope'), false);
-  if (previous === undefined) delete process.env.ADMIN_PASSWORD; else process.env.ADMIN_PASSWORD = previous;
+  if (previous === undefined) delete process.env.ADMIN_PASSWD; else process.env.ADMIN_PASSWD = previous;
+  if (legacy === undefined) delete process.env.ADMIN_PASSWORD; else process.env.ADMIN_PASSWORD = legacy;
 });
 
 test('authorizeProductWrite stays open for anonymous product mutations even when APP_DEMO_ACCESS is false', () => {
