@@ -7,6 +7,8 @@ import { documentHref, listProductDocuments, productDocumentLink, readProductDoc
 import DocsFeedback from './docs-feedback';
 import DocsSearch from './docs-search';
 import MermaidBlock from './mermaid-block';
+import { ArticleHeading } from './github-icon';
+import { githubIconUrlForDocument, splitLeadingHeading } from '@/lib/github-url';
 import './docs.css';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +38,11 @@ export default async function DocumentsPage({ searchParams }: {
   const content = await readProductDocument(document.name);
   if (content == null) notFound();
   const names = documents.map(item => item.name);
+  const githubUrl = githubIconUrlForDocument(document.name);
+  // Only lift the leading heading out of Markdown when the icon is shown, so other pages render unchanged.
+  const leading = githubUrl ? splitLeadingHeading(content) : null;
+  const articleHeading = leading?.heading ?? null;
+  const articleBody = leading ? leading.body : content;
   const corpus = await Promise.all(documents.map(async (item) => ({
     name: item.name,
     title: item.title,
@@ -69,6 +76,7 @@ export default async function DocumentsPage({ searchParams }: {
         </nav>
         <article className="eva-docs-content" aria-label={document.title}>
           <div className="eva-docs-markdown">
+          {articleHeading ? <ArticleHeading githubUrl={githubUrl}>{articleHeading}</ArticleHeading> : null}
           <Markdown remarkPlugins={[remarkGfm]} urlTransform={url => productDocumentLink(url, names)} components={{
             a: ({ href, children }) => href ? <a href={href}>{children}</a> : <span>{children}</span>,
             table: ({ children }) => <div className="eva-docs-table"><table>{children}</table></div>,
@@ -77,7 +85,7 @@ export default async function DocumentsPage({ searchParams }: {
               if (chart != null) return <MermaidBlock chart={chart} />;
               return <pre>{children}</pre>;
             },
-          }}>{content}</Markdown>
+          }}>{articleBody}</Markdown>
           </div>
           <DocsFeedback title={document.title} />
         </article>
