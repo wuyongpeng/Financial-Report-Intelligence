@@ -26,6 +26,7 @@ import {
   type ReadingLevel,
 } from '@/lib/reader-prefs';
 import { OwnLlmPanel } from '@/app/own-llm-panel';
+import { VoiceModelPanel } from '@/app/voice-model-panel';
 import './reader-prefs-dialog.css';
 
 type PrefsTab = 'account' | 'general' | 'model' | 'voice' | 'profile' | 'cache';
@@ -253,6 +254,7 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
                   </button>
                 ))}
               </div>
+              <VoiceModelPanel />
             </>
           ) : null}
           {tab === 'profile' ? (

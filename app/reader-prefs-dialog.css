@@ -95,3 +95,11 @@
 .prefs-model-list button:hover{background:#f5f8ff}
 .prefs-model-list button.on{background:#eef4ff;color:#1f4fad;font-weight:650}
 .prefs-model-summary{margin:8px 0 0}
+
+.prefs-voice-models{margin-top:26px;padding-top:18px;border-top:1px solid #eef2f6}
+.prefs-voice-models h4{margin:0 0 6px;font-size:15px;font-weight:700;color:#203047}
+.prefs-voice-block{margin-top:6px}
+.prefs-voice-block + .prefs-voice-block{margin-top:18px}
+.prefs-voice-block-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.prefs-voice-block-head .prefs-label{margin:14px 0 6px}
+.prefs-voice-status{margin-top:12px}

@@ -249,6 +249,12 @@ async function migrate() {
     await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS llm_model TEXT`;
     await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS llm_api_key TEXT`;
     await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS llm_protocol TEXT`;
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS voice_asr_base_url TEXT`;
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS voice_asr_model TEXT`;
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS voice_asr_api_key TEXT`;
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS voice_tts_base_url TEXT`;
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS voice_tts_model TEXT`;
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS voice_tts_api_key TEXT`;
     await tx`CREATE TABLE IF NOT EXISTS user_watchlist (
       user_key TEXT NOT NULL,
       code TEXT NOT NULL REFERENCES companies(code) ON DELETE CASCADE,
