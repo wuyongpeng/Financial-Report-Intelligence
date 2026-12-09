@@ -38,15 +38,28 @@ test('admin without custom config defaults to system mode', () => {
 });
 
 test('provider presets cover required vendors and infer from base URL', () => {
-  const ids = LLM_PROVIDER_PRESETS.map((item) => item.id);
-  for (const id of ['openai', 'anthropic', 'deepseek', 'openrouter', 'siliconflow', 'custom']) {
-    assert.ok(ids.includes(id as typeof ids[number]));
-  }
-  assert.equal(inferLlmProviderPresetId('https://api.openai.com/v1'), 'openai');
-  assert.equal(inferLlmProviderPresetId('https://api.anthropic.com'), 'anthropic');
+  assert.deepEqual(
+    LLM_PROVIDER_PRESETS.map((item) => [item.id, item.label, item.defaultBaseUrl]),
+    [
+      ['deepseek', 'DeepSeek', 'https://api.deepseek.com/v1'],
+      ['glm', 'GLM', 'https://open.bigmodel.cn/api/paas/v4'],
+      ['doubao', 'Doubao', 'https://ark.cn-beijing.volces.com/api/v3'],
+      ['kimi', 'Kimi', 'https://api.moonshot.cn/v1'],
+      ['qwen', 'Qwen', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
+      ['custom', 'Custom', ''],
+    ],
+  );
+  assert.equal(LLM_PROVIDER_PRESETS.find((item) => item.id === 'custom')?.allowProtocolSwitch, true);
   assert.equal(inferLlmProviderPresetId('https://api.deepseek.com/v1'), 'deepseek');
-  assert.equal(inferLlmProviderPresetId('https://openrouter.ai/api/v1'), 'openrouter');
-  assert.equal(inferLlmProviderPresetId('https://api.siliconflow.cn/v1'), 'siliconflow');
+  assert.equal(inferLlmProviderPresetId('https://open.bigmodel.cn/api/paas/v4/'), 'glm');
+  assert.equal(inferLlmProviderPresetId('https://ark.cn-beijing.volces.com/api/v3'), 'doubao');
+  assert.equal(inferLlmProviderPresetId('https://api.moonshot.cn/v1'), 'kimi');
+  assert.equal(inferLlmProviderPresetId('https://dashscope.aliyuncs.com/compatible-mode/v1'), 'qwen');
+  // Legacy saved addresses fall back to custom.
+  assert.equal(inferLlmProviderPresetId('https://api.openai.com/v1'), 'custom');
+  assert.equal(inferLlmProviderPresetId('https://api.anthropic.com'), 'custom');
+  assert.equal(inferLlmProviderPresetId('https://openrouter.ai/api/v1'), 'custom');
+  assert.equal(inferLlmProviderPresetId('https://api.siliconflow.cn/v1'), 'custom');
   assert.equal(inferLlmProviderPresetId('https://gateway.example.com/v1'), 'custom');
 });
 

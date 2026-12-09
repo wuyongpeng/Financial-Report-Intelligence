@@ -1,11 +1,11 @@
 export type LlmApiProtocol = 'openai' | 'anthropic';
 
 export type LlmProviderPresetId =
-  | 'openai'
-  | 'anthropic'
   | 'deepseek'
-  | 'openrouter'
-  | 'siliconflow'
+  | 'glm'
+  | 'doubao'
+  | 'kimi'
+  | 'qwen'
   | 'custom';
 
 export type LlmProviderPreset = {
@@ -20,20 +20,6 @@ export type LlmProviderPreset = {
 
 export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
   {
-    id: 'openai',
-    label: 'OpenAI',
-    protocol: 'openai',
-    defaultBaseUrl: 'https://api.openai.com/v1',
-    allowProtocolSwitch: false,
-  },
-  {
-    id: 'anthropic',
-    label: 'Anthropic',
-    protocol: 'anthropic',
-    defaultBaseUrl: 'https://api.anthropic.com',
-    allowProtocolSwitch: false,
-  },
-  {
     id: 'deepseek',
     label: 'DeepSeek',
     protocol: 'openai',
@@ -41,22 +27,36 @@ export const LLM_PROVIDER_PRESETS: LlmProviderPreset[] = [
     allowProtocolSwitch: false,
   },
   {
-    id: 'openrouter',
-    label: 'OpenRouter',
+    id: 'glm',
+    label: 'GLM',
     protocol: 'openai',
-    defaultBaseUrl: 'https://openrouter.ai/api/v1',
+    defaultBaseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     allowProtocolSwitch: false,
   },
   {
-    id: 'siliconflow',
-    label: '硅基流动',
+    id: 'doubao',
+    label: 'Doubao',
     protocol: 'openai',
-    defaultBaseUrl: 'https://api.siliconflow.cn/v1',
+    defaultBaseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    allowProtocolSwitch: false,
+  },
+  {
+    id: 'kimi',
+    label: 'Kimi',
+    protocol: 'openai',
+    defaultBaseUrl: 'https://api.moonshot.cn/v1',
+    allowProtocolSwitch: false,
+  },
+  {
+    id: 'qwen',
+    label: 'Qwen',
+    protocol: 'openai',
+    defaultBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     allowProtocolSwitch: false,
   },
   {
     id: 'custom',
-    label: '自定义兼容',
+    label: 'Custom',
     protocol: 'openai',
     defaultBaseUrl: '',
     allowProtocolSwitch: true,
@@ -69,18 +69,26 @@ export function findLlmProviderPreset(id: string | null | undefined) {
 
 /** Best-effort match of a stored base URL back to a preset (for draft restore). */
 export function inferLlmProviderPresetId(baseUrl: string, _protocol: LlmApiProtocol = 'openai'): LlmProviderPresetId {
-  const normalized = baseUrl.trim().replace(/\/$/, '').toLowerCase();
+  const normalized = baseUrl.trim().replace(/\/+$/, '').toLowerCase();
   if (!normalized) return 'custom';
   for (const preset of LLM_PROVIDER_PRESETS) {
     if (preset.id === 'custom') continue;
-    const def = preset.defaultBaseUrl.replace(/\/$/, '').toLowerCase();
+    const def = preset.defaultBaseUrl.replace(/\/+$/, '').toLowerCase();
     if (normalized === def || normalized.startsWith(def + '/')) return preset.id;
   }
-  if (normalized.includes('api.anthropic.com')) return 'anthropic';
-  if (normalized.includes('api.openai.com')) return 'openai';
-  if (normalized.includes('api.deepseek.com')) return 'deepseek';
-  if (normalized.includes('openrouter.ai')) return 'openrouter';
-  if (normalized.includes('siliconflow')) return 'siliconflow';
+  let host = '';
+  try {
+    host = new URL(normalized.includes('://') ? normalized : 'https://' + normalized).hostname;
+  } catch {
+    host = '';
+  }
+  const hostIs = (domain: string) => host === domain || host.endsWith('.' + domain);
+  if (hostIs('deepseek.com')) return 'deepseek';
+  if (hostIs('bigmodel.cn')) return 'glm';
+  if (hostIs('volces.com')) return 'doubao';
+  if (hostIs('moonshot.cn') || hostIs('moonshot.ai')) return 'kimi';
+  if (hostIs('dashscope.aliyuncs.com') || hostIs('dashscope-intl.aliyuncs.com')) return 'qwen';
+  // Legacy presets (openai / anthropic / openrouter / siliconflow) and anything unknown fall back to custom.
   return 'custom';
 }
 
