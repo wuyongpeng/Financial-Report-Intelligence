@@ -144,3 +144,81 @@ test('voice settings page adds a 语音模型 block and keeps the left menu labe
   assert.match(route, /appSessionUsername\(request\)/);
   assert.match(route, /401, '请先登录'/);
 });
+
+type SpeechTarget = { ok: boolean; dialect: string; key?: string; config?: { authMode?: string; apiKey?: string; model?: string } };
+type HeaderBag = Record<string, unknown>;
+const asEnv = (value: Record<string, string>) => value as unknown as NodeJS.ProcessEnv;
+
+test('system default pointing at official Doubao openspeech resolves to the volcengine dialect with the key in config', async () => {
+  const { resolveSpeechTargetForCaller } = await import('../lib/voice/user-voice.mjs');
+  const { createRealtimeAsrProvider, createRealtimeTtsProvider } = await import('../lib/voice/speech-providers.mjs');
+  const officialEnv = asEnv({
+    VOICE_ASR_WS_URL: 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel',
+    VOICE_TTS_WS_URL: 'wss://openspeech.bytedance.com/api/v3/tts/bidirection',
+    VOICE_API_KEY: 'system-voice-key',
+  });
+  for (const kind of ['asr', 'tts'] as const) {
+    const target = await resolveSpeechTargetForCaller(kind, {}, officialEnv) as SpeechTarget;
+    assert.equal(target.ok, true, kind);
+    assert.equal(target.dialect, 'volcengine', kind);
+    assert.equal(target.config?.authMode, 'apiKey', kind);
+    assert.equal(target.config?.apiKey, 'system-voice-key', kind);
+    assert.equal(target.config?.model, undefined, kind);
+  }
+  const asr = createRealtimeAsrProvider(await resolveSpeechTargetForCaller('asr', {}, officialEnv));
+  assert.equal(asr.id, 'volcengine');
+  assert.equal((asr.headers as HeaderBag)['X-Api-Key'], 'system-voice-key');
+  assert.equal((asr.headers as HeaderBag)['X-Api-Resource-Id'], 'volc.seedasr.sauc.duration');
+  const tts = createRealtimeTtsProvider(await resolveSpeechTargetForCaller('tts', {}, officialEnv));
+  assert.equal(tts.id, 'volcengine');
+  assert.equal((tts.headers as HeaderBag)['X-Api-Key'], 'system-voice-key');
+  assert.equal((tts.headers as HeaderBag)['X-Api-Resource-Id'], 'seed-tts-2.0');
+});
+
+test('system default pointing at a non-official gateway keeps the gateway dialect', async () => {
+  const { resolveSpeechTargetForCaller } = await import('../lib/voice/user-voice.mjs');
+  const { createRealtimeAsrProvider } = await import('../lib/voice/speech-providers.mjs');
+  for (const kind of ['asr', 'tts'] as const) {
+    const target = await resolveSpeechTargetForCaller(kind, {}, asEnv(env)) as SpeechTarget;
+    assert.equal(target.ok, true, kind);
+    assert.equal(target.dialect, 'gateway', kind);
+    assert.equal(target.key, 'system-voice-key', kind);
+    assert.equal(target.config, undefined, kind);
+  }
+  const lookalike = await resolveSpeechTargetForCaller('asr', {}, asEnv({
+    VOICE_ASR_WS_URL: 'wss://openspeech.bytedance.com.example.net/api/v3/sauc/bigmodel',
+    VOICE_API_KEY: 'gateway-key',
+  })) as SpeechTarget;
+  assert.equal(lookalike.dialect, 'gateway');
+  const asr = createRealtimeAsrProvider(await resolveSpeechTargetForCaller('asr', {}, asEnv(env)));
+  assert.equal(asr.id, 'gateway');
+});
+
+test('legacy gateway profile uses the same official-openspeech dialect switch and never sends volc-asr-v2 as resource id', async () => {
+  const { gatewayOrOfficialVolcTarget } = await import('../lib/voice/user-voice.mjs') as unknown as {
+    gatewayOrOfficialVolcTarget: (input: { url: string; key: string; model?: string; custom: boolean }) => SpeechTarget & { model?: string };
+  };
+  const official = gatewayOrOfficialVolcTarget({
+    url: 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel',
+    key: 'legacy-key',
+    model: 'volc-asr-v2',
+    custom: true,
+  });
+  assert.equal(official.dialect, 'volcengine');
+  assert.equal(official.config?.apiKey, 'legacy-key');
+  assert.equal(official.config?.authMode, 'apiKey');
+  assert.equal(official.config?.model, undefined);
+  const gateway = gatewayOrOfficialVolcTarget({
+    url: 'wss://voice-gateway.example.com/v1/passthrough/aigc/websocket',
+    key: 'legacy-key',
+    model: 'volc-asr-v2',
+    custom: true,
+  });
+  assert.equal(gateway.dialect, 'gateway');
+  assert.equal(gateway.model, 'volc-asr-v2');
+  const source = readFileSync('lib/voice/user-voice.mjs', 'utf8');
+  const legacyStart = source.indexOf('if (profile.legacyGateway) {');
+  const legacyEnd = source.indexOf('return { ok: true, dialect: profile.provider', legacyStart);
+  assert.ok(legacyStart > 0 && legacyEnd > legacyStart);
+  assert.match(source.slice(legacyStart, legacyEnd), /return gatewayOrOfficialVolcTarget\(\{ url, key, model: profile\.model, custom: true \}\);/);
+});
