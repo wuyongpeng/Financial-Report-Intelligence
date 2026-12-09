@@ -264,7 +264,7 @@ export function OwnLlmPanel() {
   return (
     <>
       <div className="prefs-model-head">
-        <h3>问答模型</h3>
+        <h3>LLM模型</h3>
         <span className={statusBadge.tone === 'ok' ? 'prefs-model-badge ok' : 'prefs-model-badge'}>{statusBadge.text}</span>
       </div>
 
@@ -334,17 +334,15 @@ export function OwnLlmPanel() {
             ))}
           </div>
 
-          {preset.allowProtocolSwitch ? (
-            <>
-              <p className="prefs-label">协议</p>
-              <div className="prefs-segment" role="radiogroup" aria-label="协议">
-                <button type="button" role="radio" aria-checked={protocol === 'openai'} className={protocol === 'openai' ? 'on' : ''} onClick={() => switchProtocol('openai')}>OpenAI 兼容</button>
-                <button type="button" role="radio" aria-checked={protocol === 'anthropic'} className={protocol === 'anthropic' ? 'on' : ''} onClick={() => switchProtocol('anthropic')}>Anthropic 兼容</button>
+          <div className="prefs-url-label-row">
+            <label className="prefs-field-label" htmlFor="prefs-llm-base">接口地址</label>
+            {preset.allowProtocolSwitch ? (
+              <div className="prefs-protocol-inline" role="radiogroup" aria-label="OpenAI兼容 / Anthropic兼容">
+                <button type="button" role="radio" aria-checked={protocol === 'openai'} className={protocol === 'openai' ? 'on' : ''} onClick={() => switchProtocol('openai')}>OpenAI兼容</button>
+                <button type="button" role="radio" aria-checked={protocol === 'anthropic'} className={protocol === 'anthropic' ? 'on' : ''} onClick={() => switchProtocol('anthropic')}>Anthropic兼容</button>
               </div>
-            </>
-          ) : null}
-
-          <label className="prefs-field-label" htmlFor="prefs-llm-base">接口地址</label>
+            ) : null}
+          </div>
           <input
             id="prefs-llm-base"
             className="prefs-field-input"

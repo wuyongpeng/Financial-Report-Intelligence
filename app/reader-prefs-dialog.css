@@ -1,5 +1,5 @@
 .prefs-backdrop{position:fixed;inset:0;z-index:130;background:#12213f66;display:flex;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(2px)}
-.prefs-dialog{width:min(760px,100%);height:min(520px,100%);background:#fff;border-radius:16px;box-shadow:0 24px 60px #13213b33;display:flex;overflow:hidden;color:#203047}
+.prefs-dialog{width:min(1080px,96vw);height:min(860px,92vh);background:#fff;border-radius:16px;box-shadow:0 24px 60px #13213b33;display:flex;overflow:hidden;color:#203047}
 .prefs-toast{position:fixed;top:16px;right:16px;z-index:2;padding:8px 12px;border-radius:8px;background:#edf3ff;color:#415e8c;border:1px solid #dce6f8;box-shadow:0 8px 24px #1e293b12;font-size:12px;line-height:1.4;max-width:min(72vw,280px);animation:prefs-toast-in .18s ease-out}
 @keyframes prefs-toast-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.prefs-toast{animation:none}}
@@ -108,3 +108,12 @@
 .prefs-voice-test{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
 .prefs-voice-ok{color:#2f6b3a}
 .prefs-voice-audio{display:block;width:100%;margin-top:8px;height:32px}
+
+.prefs-url-label-row{display:flex;align-items:center;gap:8px;margin:12px 0 6px}
+.prefs-url-label-row .prefs-field-label{margin:0}
+.prefs-protocol-inline{display:inline-flex;align-items:center;gap:4px}
+.prefs-protocol-inline button{border:1px solid #e1e7f0;background:#fff;border-radius:999px;padding:2px 8px;font:inherit;font-size:11px;line-height:1.4;color:#5b6b80;cursor:pointer}
+.prefs-protocol-inline button.on{border-color:#3064db;background:#f5f8ff;color:#1f4fad;font-weight:650}
+.prefs-voice-block-head{align-items:center}
+.prefs-voice-block-head .prefs-label{margin:0}
+.prefs-voice-block-head .prefs-model-badge{height:18px;padding:0 7px;font-size:11px;border-radius:999px}

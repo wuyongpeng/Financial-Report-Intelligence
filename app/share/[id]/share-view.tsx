@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import AnswerMarkdown from '../../answer-markdown';
 import { copyAndDownloadAnswerExport } from '@/lib/answer-export';
 import { ProductFooter } from '@/components/product-workspace';
@@ -18,7 +18,7 @@ type SharePayload = {
   createdAt: string;
 };
 
-export default function ShareView({ id }: { id: string }) {
+export default function ShareView({ id, githubIcon }: { id: string; githubIcon?: ReactNode }) {
   const [share, setShare] = useState<SharePayload | null>(null);
   const [error, setError] = useState('');
   const [exported, setExported] = useState(false);
@@ -45,7 +45,7 @@ export default function ShareView({ id }: { id: string }) {
     return (
       <main className="pw-share">
         <p>{error}</p>
-        <ProductFooter />
+        <ProductFooter github={githubIcon} />
       </main>
     );
   }
@@ -99,7 +99,7 @@ export default function ShareView({ id }: { id: string }) {
       ) : null}
       <p className="pw-disclaimer">以上内容只陈述财报事实，不构成投资建议。数据以公告原文为准。</p>
       <p><Link href={href}>在 Eva 中打开本期分析</Link></p>
-      <ProductFooter />
+      <ProductFooter github={githubIcon} />
     </main>
   );
 }

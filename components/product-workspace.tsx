@@ -1,19 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { requestLoginForRestricted } from '@/lib/account-client';
 import { LEGAL_PAGES, legalPath } from '@/lib/legal-content';
 import type { ProductCollectStatus } from '@/lib/product-status';
 import './product-workspace.css';
 
-export function ProductFooter() {
+/** github: server-rendered <GithubFooterIcon /> passed down from a server page, shown at the far right. */
+export function ProductFooter({ github }: { github?: ReactNode } = {}) {
   return (
     <footer className="pw-footer">
       {LEGAL_PAGES.map((page) => (
         <Link key={page.slug} href={legalPath(page.slug)}>{page.title}</Link>
       ))}
+      {github ? <span className="pw-footer-github">{github}</span> : null}
     </footer>
   );
 }

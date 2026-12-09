@@ -41,9 +41,9 @@ type Draft = {
 type Presets = Record<VoiceKind, Record<Provider, { models: Preset[]; voices: Preset[] }>>;
 
 const PROVIDERS: Array<{ id: Choice; label: string }> = [
-  { id: 'system', label: '系统默认（豆包）' },
-  { id: 'volcengine', label: 'volcengine（豆包语音）' },
-  { id: 'tencent', label: 'tencent（腾讯云）' },
+  { id: 'system', label: '系统默认' },
+  { id: 'volcengine', label: '豆包语音' },
+  { id: 'tencent', label: '腾讯语音' },
 ];
 
 const KIND_TITLE: Record<VoiceKind, string> = { asr: '语音识别', tts: '语音朗读' };
@@ -95,9 +95,8 @@ function fromPublic(slot: Partial<SlotPublic> | undefined): Draft {
 
 function slotPayload(draft: Draft) {
   if (draft.provider === 'system') return { reset: true };
-  return {
+  const payload: Record<string, unknown> = {
     provider: draft.provider,
-    authMode: draft.authMode,
     appId: draft.appId.trim(),
     apiKey: draft.apiKey,
     accessToken: draft.accessToken,
@@ -107,6 +106,14 @@ function slotPayload(draft: Draft) {
     model: draft.model.trim(),
     voice: draft.voice.trim(),
   };
+  // 界面只保留豆包 API Key。已保存的 App ID + Access Token 在用户没填新 API Key 时继续沿用，避免一次保存把它改失效。
+  if (draft.provider === 'volcengine') {
+    const keepAppToken = draft.saved?.authMode === 'appToken' && !draft.apiKey.trim();
+    if (!keepAppToken) payload.authMode = 'apiKey';
+  } else {
+    payload.authMode = draft.authMode;
+  }
+  return payload;
 }
 
 function PresetField({
@@ -284,7 +291,7 @@ export function VoiceModelPanel() {
             <div className="prefs-voice-block-head">
               <p className="prefs-label">{KIND_TITLE[kind]}</p>
               <span className={isCustom ? 'prefs-model-badge ok' : 'prefs-model-badge'}>
-                {isCustom ? `自定义 · ${saved?.provider}` : `系统 · 豆包 ${saved?.systemModel || (kind === 'asr' ? 'volc-asr-v2' : 'seed-tts-2.0')}`}
+                {isCustom ? `自定义 · ${saved?.provider === 'tencent' ? '腾讯语音' : saved?.provider === 'volcengine' ? '豆包语音' : saved?.provider}` : `默认·${saved?.systemModel || (kind === 'asr' ? 'volc-asr-v2' : 'seed-tts-2.0')}`}
               </span>
               {isCustom ? (
                 <button type="button" className="prefs-text" disabled={busy} onClick={() => reset(kind)}>恢复系统默认</button>
@@ -316,38 +323,15 @@ export function VoiceModelPanel() {
 
             {draft.provider === 'volcengine' ? (
               <>
-                <p className="prefs-field-label">鉴权方式</p>
-                <div className="prefs-segment" role="radiogroup" aria-label={`${KIND_TITLE[kind]}鉴权方式`}>
-                  <button type="button" role="radio" aria-checked={draft.authMode === 'apiKey'} className={draft.authMode === 'apiKey' ? 'on' : ''} onClick={() => patch(kind, { authMode: 'apiKey' })}>API Key</button>
-                  <button type="button" role="radio" aria-checked={draft.authMode === 'appToken'} className={draft.authMode === 'appToken' ? 'on' : ''} onClick={() => patch(kind, { authMode: 'appToken' })}>App ID + Access Token</button>
-                </div>
-                {draft.authMode === 'apiKey' ? (
-                  <>
-                    <label className="prefs-field-label" htmlFor={`prefs-voice-${kind}-apikey`}>API Key</label>
-                    <PasswordInput
-                      id={`prefs-voice-${kind}-apikey`}
-                      className="prefs-field-input"
-                      value={draft.apiKey}
-                      onChange={(e) => patch(kind, { apiKey: e.target.value })}
-                      placeholder={saved?.apiKeyConfigured && saved.provider === 'volcengine' ? '留空则保留已有密钥' : '豆包语音 API Key'}
-                      autoComplete="off"
-                    />
-                  </>
-                ) : (
-                  <>
-                    <label className="prefs-field-label" htmlFor={`prefs-voice-${kind}-appid`}>App ID</label>
-                    <input id={`prefs-voice-${kind}-appid`} className="prefs-field-input" value={draft.appId} onChange={(e) => patch(kind, { appId: e.target.value })} autoComplete="off" spellCheck={false} />
-                    <label className="prefs-field-label" htmlFor={`prefs-voice-${kind}-token`}>Access Token</label>
-                    <PasswordInput
-                      id={`prefs-voice-${kind}-token`}
-                      className="prefs-field-input"
-                      value={draft.accessToken}
-                      onChange={(e) => patch(kind, { accessToken: e.target.value })}
-                      placeholder={saved?.accessTokenConfigured ? '留空则保留已有密钥' : '豆包语音 Access Token'}
-                      autoComplete="off"
-                    />
-                  </>
-                )}
+                <label className="prefs-field-label" htmlFor={`prefs-voice-${kind}-apikey`}>API Key</label>
+                <PasswordInput
+                  id={`prefs-voice-${kind}-apikey`}
+                  className="prefs-field-input"
+                  value={draft.apiKey}
+                  onChange={(e) => patch(kind, { apiKey: e.target.value })}
+                  placeholder={saved?.apiKeyConfigured && saved.provider === 'volcengine' ? '留空则保留已有密钥' : '豆包语音 API Key'}
+                  autoComplete="off"
+                />
               </>
             ) : draft.provider === 'tencent' ? (
               <>

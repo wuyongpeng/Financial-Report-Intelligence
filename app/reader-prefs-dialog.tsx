@@ -159,7 +159,7 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
         onClick={(event) => event.stopPropagation()}
       >
         <nav className="prefs-nav" aria-label="账号设置分组">
-          <p className="prefs-kicker" id={titleId}>账号设置</p>
+          <p className="prefs-kicker" id={titleId}>设置</p>
           <div className="prefs-tabs" role="tablist" aria-orientation="vertical">
             {TABS.map((item) => (
               <button

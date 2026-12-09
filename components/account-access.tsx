@@ -118,7 +118,7 @@ export function AccountMenu() {
           </div>
           <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); requestHomeMenuAction('prefs'); }}>
             <Icon name="settings" size={16} className="acc-item-icon" />
-            账号设置
+            设置
           </button>
           <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); requestHomeMenuAction('feedback'); }}>
             <Icon name="feedback" size={16} className="acc-item-icon" />

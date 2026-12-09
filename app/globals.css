@@ -59,3 +59,7 @@ html:hover,body:hover,*:hover{
 .cd-chat-input textarea::-webkit-scrollbar{
   display:none;width:0;height:0;
 }
+
+/* Faint GitHub icon (global footer right / docs centre bottom-right). */
+.eva-github-faint{display:inline-flex;align-items:center;color:#d5dbe3;line-height:0;text-decoration:none}
+.eva-github-faint:hover{color:#b3bcc9;text-decoration:none}

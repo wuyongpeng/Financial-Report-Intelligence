@@ -31,9 +31,6 @@
 .eva-docs-welcome a{display:inline-block;margin-top:14px;color:#3064db;text-decoration:none;font-size:14px}
 .eva-docs-content{min-width:0;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:28px 32px;font-size:14px;line-height:1.85;overflow-wrap:anywhere}
 .eva-docs-content h1{font-size:25px;line-height:1.4;margin:24px 0 18px}
-.eva-docs-content h1.eva-docs-title-with-github{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.eva-docs-content a.eva-docs-github{display:inline-flex;align-items:center;color:#24364f;line-height:0;flex:none}
-.eva-docs-content a.eva-docs-github:hover{color:#000}
 .eva-docs-content h2{font-size:20px;margin:30px 0 14px}
 .eva-docs-content h3{font-size:16px;margin:22px 0 10px}
 .eva-docs-content a{color:#3064db}
@@ -63,3 +60,6 @@
 .eva-docs-mermaid{overflow-x:auto;margin:18px 0;padding:16px;border:1px solid #e2e8f0;border-radius:10px;background:#fbfcfe}
 .eva-docs-mermaid svg{display:block;max-width:100%;height:auto;margin:0 auto}
 .eva-docs-mermaid-fallback{overflow:auto;padding:16px;border-radius:8px;background:#f4f7fb;line-height:1.6}
+
+/* Faint GitHub icon at the bottom-right corner of the docs centre (only when GITHUB_URL is set). */
+.eva-docs-github-corner{position:fixed;right:18px;bottom:14px;z-index:5}

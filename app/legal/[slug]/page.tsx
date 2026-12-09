@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { ProductFooter } from '@/components/product-workspace';
+import GithubFooterIcon from '@/components/github-footer-icon';
 import { findLegalPage, LEGAL_PAGES } from '@/lib/legal-content';
 import '@/components/product-workspace.css';
 
@@ -19,7 +20,7 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
     <main className="pw-legal">
       <h1>{page.title}</h1>
       {page.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-      <ProductFooter />
+      <ProductFooter github={<GithubFooterIcon />} />
     </main>
   );
 }

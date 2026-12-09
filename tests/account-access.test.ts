@@ -58,7 +58,7 @@ test('logged-in avatar menu has icons and drops 服务条款 and 模型设置', 
   const modelsRoute = read('app/api/reader/models/route.ts');
   const meLlm = read('app/api/me/llm/route.ts');
 
-  assert.match(source, /账号设置/);
+  assert.match(source, />\s*设置\s*</);
   assert.match(source, /发送反馈/);
   assert.doesNotMatch(source, /了解更多/);
   assert.match(source, /帮助中心/);
@@ -104,14 +104,14 @@ test('logged-in avatar menu has icons and drops 服务条款 and 模型设置', 
   assert.match(detail, /隐私政策/);
   assert.match(detail, /LEGAL_PAGES/);
 
-  assert.match(prefs, /账号设置/);
+  assert.match(prefs, /<p className="prefs-kicker" id=\{titleId\}>设置<\/p>/);
   assert.match(prefs, /id: 'account', label: '账户'/);
   assert.match(prefs, /useState<PrefsTab>\('account'\)/);
   assert.doesNotMatch(prefs, /偏好设置/);
   assert.match(prefs, /AccountWorkspace/);
   assert.match(prefs, /修改密码/);
   assert.match(prefs, /setWorkspace\('password'\)/);
-  assert.match(ownLlm, /问答模型/);
+  assert.match(ownLlm, /LLM模型/);
   assert.match(prefs, /OwnLlmPanel|\/api\/me\/llm/);
   assert.match(ownLlm, /\/api\/me\/llm/);
   assert.match(ownLlm, /\/api\/me\/llm\/models/);

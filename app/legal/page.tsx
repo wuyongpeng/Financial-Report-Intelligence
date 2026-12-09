@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ProductFooter } from '@/components/product-workspace';
+import GithubFooterIcon from '@/components/github-footer-icon';
 import { LEGAL_PAGES, legalPath } from '@/lib/legal-content';
 import '@/components/product-workspace.css';
 
@@ -17,7 +18,7 @@ export default function LegalIndexPage() {
           </li>
         ))}
       </ul>
-      <ProductFooter />
+      <ProductFooter github={<GithubFooterIcon />} />
     </main>
   );
 }

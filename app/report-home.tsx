@@ -4,7 +4,7 @@ import { requestFeedbackDraft, subscribeFeedbackState, isFeedbackDrawerOpen } fr
 import { shouldExpandHomeVoicePanel } from '@/lib/voice/home-panel';
 import { useVoiceFloatDrag } from '@/components/use-voice-float-drag';
 import Link from 'next/link';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   freshnessAt,
@@ -287,7 +287,7 @@ function StarButton({
   );
 }
 
-export default function ReportHome() {
+export default function ReportHome({ githubIcon }: { githubIcon?: ReactNode } = {}) {
   const router = useRouter();
   const [coverage, setCoverage] = useState<CrawlCompanyCoverage[]>([]);
   const [watchCompanies, setWatchCompanies] = useState<CrawlCompanyCoverage[]>([]);
@@ -2668,7 +2668,7 @@ export default function ReportHome() {
           ) : null}
         </div>
       )}
-      <ProductFooter />
+      <ProductFooter github={githubIcon} />
     </section>
   );
 }

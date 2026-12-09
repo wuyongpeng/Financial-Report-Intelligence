@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import ReportHome from './report-home';
+import GithubFooterIcon from '@/components/github-footer-icon';
 import { AccountMenu } from '@/components/account-access';
 import { NotificationBell } from '@/components/product-workspace';
 import HomeOverflowMenu from './home-overflow-menu';
@@ -23,7 +24,7 @@ export default async function HomePage({
           <HomeOverflowMenu showSources={false} />
         </div>
       </header>
-      <ReportHome />
+      <ReportHome githubIcon={<GithubFooterIcon />} />
     </main>
   );
 }

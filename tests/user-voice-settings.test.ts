@@ -131,8 +131,8 @@ test('voice settings page adds a 语音模型 block and keeps the left menu labe
   assert.match(panel, /<h4>语音模型<\/h4>/);
   assert.match(panel, /asr: '语音识别'/);
   assert.match(panel, /tts: '语音朗读'/);
-  assert.match(panel, /volcengine（豆包语音）/);
-  assert.match(panel, /tencent（腾讯云）/);
+  assert.match(panel, /豆包语音/);
+  assert.match(panel, /腾讯语音/);
   assert.match(panel, /API Key/);
   assert.match(panel, /App ID \+ Access Token/);
   assert.match(panel, /SecretId/);
