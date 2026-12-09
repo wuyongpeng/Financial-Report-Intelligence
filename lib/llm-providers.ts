@@ -1,8 +1,12 @@
+import type { LlmApiProtocol } from '@/lib/llm-provider-presets';
+import { normalizeLlmApiProtocol } from '@/lib/llm-provider-presets';
+
 export type LlmProvider = {
   id: string;
   baseUrl: string;
   apiKey?: string;
   model: string;
+  protocol?: LlmApiProtocol;
 };
 
 function normalizeBaseUrl(url: string) {
@@ -17,7 +21,8 @@ function asProvider(raw: unknown, fallbackId: string): LlmProvider | null {
   if (!/^https?:\/\//i.test(baseUrl) || !model) return null;
   const apiKey = String(item.apiKey ?? item.key ?? '').trim() || undefined;
   const id = String(item.name ?? item.id ?? fallbackId).trim() || fallbackId;
-  return { id, baseUrl, apiKey, model };
+  const protocol = item.protocol != null ? normalizeLlmApiProtocol(item.protocol) : undefined;
+  return { id, baseUrl, apiKey, model, protocol };
 }
 
 function legacyProvider(env: NodeJS.ProcessEnv): LlmProvider | null {
