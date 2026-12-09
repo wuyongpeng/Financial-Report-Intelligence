@@ -103,3 +103,8 @@
 .prefs-voice-block-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .prefs-voice-block-head .prefs-label{margin:14px 0 6px}
 .prefs-voice-status{margin-top:12px}
+.prefs-voice-custom{margin-top:8px}
+.prefs-voice-advanced{margin-top:10px}
+.prefs-voice-test{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.prefs-voice-ok{color:#2f6b3a}
+.prefs-voice-audio{display:block;width:100%;margin-top:8px;height:32px}

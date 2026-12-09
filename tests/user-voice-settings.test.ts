@@ -111,14 +111,14 @@ test('publicUserVoice never exposes key material and reports system Doubao model
 test('voice proxy registers client listeners before awaiting the per-user upstream lookup', () => {
   const source = readFileSync('lib/voice/ws-proxy.mjs', 'utf8');
   for (const kind of ['asr', 'tts']) {
-    const awaitAt = source.indexOf(`await resolveVoiceUpstreamForCaller('${kind}'`);
+    const awaitAt = source.indexOf(`await resolveSpeechTargetForCaller('${kind}'`);
     assert.ok(awaitAt > 0, kind);
     const handlerStart = source.lastIndexOf("wss.on('connection', async (client) => {", awaitAt);
     const segment = source.slice(handlerStart, awaitAt);
     assert.match(segment, /client\.on\('message'/, `${kind} message listener before await`);
     assert.match(segment, /client\.on\('close'/, `${kind} close listener before await`);
   }
-  assert.match(source, /new WebSocket\(target\.url, \{\s*headers: \{ 'X-Api-Key': target\.key \}/);
+  assert.match(source, /new WebSocket\(provider\.url, \{\s*headers: provider\.headers/);
 });
 
 test('voice settings page adds a 语音模型 block and keeps the left menu labels', () => {
@@ -129,11 +129,17 @@ test('voice settings page adds a 语音模型 block and keeps the left menu labe
   assert.ok(voiceTab.indexOf('语速') < voiceTab.indexOf('<VoiceModelPanel />'));
   const panel = readFileSync('app/voice-model-panel.tsx', 'utf8');
   assert.match(panel, /<h4>语音模型<\/h4>/);
-  assert.match(panel, /title: '语音识别'/);
-  assert.match(panel, /title: '语音朗读'/);
-  assert.match(panel, /接口地址/);
-  assert.match(panel, /密钥/);
-  assert.match(panel, /模型名/);
+  assert.match(panel, /asr: '语音识别'/);
+  assert.match(panel, /tts: '语音朗读'/);
+  assert.match(panel, /volcengine（豆包语音）/);
+  assert.match(panel, /tencent（腾讯云）/);
+  assert.match(panel, /API Key/);
+  assert.match(panel, /App ID \+ Access Token/);
+  assert.match(panel, /SecretId/);
+  assert.match(panel, /SecretKey/);
+  assert.match(panel, /高级设置/);
+  assert.match(panel, /测试连接/);
+  assert.match(panel, /试听/);
   const route = readFileSync('app/api/me/voice/route.ts', 'utf8');
   assert.match(route, /appSessionUsername\(request\)/);
   assert.match(route, /401, '请先登录'/);
