@@ -1,6 +1,6 @@
 import type { QuotaState } from '@/lib/app-account';
 
-export type AccountDialog = 'login' | 'register' | 'suggest' | 'quota' | 'restricted' | 'model' | null;
+export type AccountDialog = 'login' | 'register' | 'suggest' | 'quota' | 'restricted' | null;
 
 export type AccountView = {
   ready: boolean;

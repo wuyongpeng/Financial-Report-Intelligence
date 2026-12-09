@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { PasswordInput } from '@/components/password-input';
+import { Icon } from '@/app/ui-icons';
 import {
   closeAccountDialog,
   getAccountView,
@@ -85,7 +86,21 @@ export function AccountMenu() {
 
   if (hidden) return null;
 
-  const remaining = quotaCaption(account, guest);
+  if (guest) {
+    return (
+      <div className="acc-menu">
+        <button
+          type="button"
+          className="acc-login"
+          onClick={() => openAccountDialog('login')}
+        >
+          登录
+        </button>
+      </div>
+    );
+  }
+
+  const remaining = quotaCaption(account, false);
 
   function closeMenu() {
     setOpen(false);
@@ -95,45 +110,46 @@ export function AccountMenu() {
     <div className="acc-menu" ref={rootRef}>
       <button
         type="button"
-        className={`acc-avatar ${guest ? 'is-guest' : 'is-user'}`}
-        aria-label={guest ? '访客模式' : account.username || '已登录'}
-        title={guest ? '访客模式' : account.username || '已登录'}
+        className="acc-avatar is-user"
+        aria-label={account.username || '已登录'}
+        title={account.username || '已登录'}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
       >
-        {guest ? <GuestAvatarIcon /> : <span>{(account.username || '用').slice(0, 1)}</span>}
+        <span>{(account.username || '用').slice(0, 1)}</span>
       </button>
       {open ? (
-        <div className="acc-panel" id={menuId} role="menu" aria-label={guest ? '访客模式' : '账户'}>
+        <div className="acc-panel" id={menuId} role="menu" aria-label="账户">
           <div className="acc-panel-head">
-            <h2>{guest ? '访客模式' : account.username}</h2>
+            <h2>{account.username}</h2>
             <p>{remaining}</p>
           </div>
-          <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); requestHomeMenuAction('prefs'); }}>账号设置</button>
-          {!guest ? (
-            <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); openAccountDialog('model'); }}>模型设置</button>
-          ) : null}
-          <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); requestHomeMenuAction('feedback'); }}>发送反馈</button>
-          <Link role="menuitem" className="acc-item" href="/docs" target="_blank" rel="noopener noreferrer" onClick={closeMenu}>帮助中心</Link>
-          <Link role="menuitem" className="acc-item" href="/legal" onClick={closeMenu}>服务条款</Link>
-          <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); requestHomeMenuAction('about'); }}>关于Eva</button>
-          {guest ? (
-            <div className="acc-panel-auth">
-              <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); openAccountDialog('login'); }}>登录</button>
-            </div>
-          ) : (
-            <div className="acc-panel-auth">
-              <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); void submitLogout(); }}>退出登录</button>
-            </div>
-          )}
+          <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); requestHomeMenuAction('prefs'); }}>
+            <Icon name="settings" size={16} className="acc-item-icon" />
+            账号设置
+          </button>
+          <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); requestHomeMenuAction('feedback'); }}>
+            <Icon name="feedback" size={16} className="acc-item-icon" />
+            发送反馈
+          </button>
+          <Link role="menuitem" className="acc-item" href="/docs" target="_blank" rel="noopener noreferrer" onClick={closeMenu}>
+            <Icon name="help" size={16} className="acc-item-icon" />
+            帮助中心
+          </Link>
+          <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); requestHomeMenuAction('about'); }}>
+            <Icon name="about" size={16} className="acc-item-icon" />
+            关于Eva
+          </button>
+          <div className="acc-panel-auth">
+            <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); void submitLogout(); }}>退出登录</button>
+          </div>
         </div>
       ) : null}
     </div>
   );
 }
-
 
 type HistoryItem = {
   id: string;
@@ -325,8 +341,6 @@ function AccountDialogs({ account }: { account: AccountView }) {
   }, [account.dialog]);
 
   if (!account.dialog && !success) return null;
-  if (account.dialog === 'model') return <ModelSettingsDialog account={account} />;
-
   async function onLogin() {
     setPending(true);
     try { await submitLogin(username, password); }
@@ -427,107 +441,6 @@ function AccountDialogs({ account }: { account: AccountView }) {
 }
 
 
-function ModelSettingsDialog({ account }: { account: AccountView }) {
-  const [baseUrl, setBaseUrl] = useState('');
-  const [model, setModel] = useState('');
-  const [apiKey, setApiKey] = useState('');
-  const [configured, setConfigured] = useState(false);
-  const [keyConfigured, setKeyConfigured] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const response = await fetch('/api/me/llm', { credentials: 'same-origin', cache: 'no-store' });
-        const body = await response.json().catch(() => ({})) as { configured?: boolean; baseUrl?: string; model?: string; keyConfigured?: boolean; error?: string };
-        if (!active) return;
-        if (!response.ok) {
-          setError(body.error || '模型配置读取失败');
-          return;
-        }
-        setConfigured(Boolean(body.configured));
-        setKeyConfigured(Boolean(body.keyConfigured));
-        setBaseUrl(body.baseUrl || '');
-        setModel(body.model || '');
-        setApiKey('');
-      } catch {
-        if (active) setError('模型配置读取失败');
-      }
-    })();
-    return () => { active = false; };
-  }, []);
-
-  async function save() {
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      const response = await fetch('/api/me/llm', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ baseUrl, model, apiKey }),
-      });
-      const body = await response.json().catch(() => ({})) as { error?: string; configured?: boolean; keyConfigured?: boolean; baseUrl?: string; model?: string };
-      if (!response.ok) {
-        setError(body.error || '保存失败');
-        return;
-      }
-      setConfigured(Boolean(body.configured));
-      setKeyConfigured(Boolean(body.keyConfigured));
-      setBaseUrl(body.baseUrl || '');
-      setModel(body.model || '');
-      setApiKey('');
-      setMessage('已保存。未配置自己的模型时仍可使用系统 AI（每天最多 10 次）。');
-      await refreshAccount();
-    } catch {
-      setError('保存失败，请稍后重试');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="acc-backdrop" onClick={() => { if (!busy) closeAccountDialog(); }}>
-      <div className="acc-dialog" role="dialog" aria-modal="true" aria-label="模型设置" onClick={(event) => event.stopPropagation()}>
-        <h2>模型设置</h2>
-        {!configured ? (
-          <>
-            <p>模型未配置</p>
-            <p>填上接口地址、模型名和密钥。密钥只留在服务端。</p>
-          </>
-        ) : (
-          <p>已配置自己的模型。密钥只留在服务端；再次打开时密钥框为空，留空保存表示保留已有密钥。</p>
-        )}
-        <label className="acc-label" htmlFor="acc-llm-base">接口地址</label>
-        <input id="acc-llm-base" className="acc-input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://网关主机/v1" autoComplete="off" />
-        <label className="acc-label" htmlFor="acc-llm-model">模型名</label>
-        <input id="acc-llm-model" className="acc-input" value={model} onChange={(e) => setModel(e.target.value)} placeholder="例如 gpt-4.1-mini" autoComplete="off" />
-        <label className="acc-label" htmlFor="acc-llm-key">密钥</label>
-        <PasswordInput id="acc-llm-key" className="acc-input" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={keyConfigured ? '留空则保留已有密钥' : '必填'} autoComplete="off" />
-        {error ? <p className="acc-error">{error}</p> : null}
-        {message ? <p className="acc-success">{message}</p> : null}
-        <div className="acc-dialog-actions">
-          <button type="button" className="acc-btn-ghost" disabled={busy} onClick={() => closeAccountDialog()}>关闭</button>
-          <button type="button" className="acc-btn-primary" disabled={busy || !baseUrl.trim() || !model.trim() || (!apiKey.trim() && !keyConfigured)} onClick={() => void save()}>{busy ? '保存中…' : '保存'}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function GuestAvatarIcon() {
-  return (
-    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-      <circle cx="16" cy="16" r="14.5" fill="none" stroke="#8b93a0" strokeWidth="1.5" strokeDasharray="3 2.4" />
-      <circle cx="16" cy="12.2" r="3.6" fill="none" stroke="#8b93a0" strokeWidth="1.5" />
-      <path d="M8.2 24.2c1.7-3.8 4.4-5.6 7.8-5.6s6.1 1.8 7.8 5.6" fill="none" stroke="#8b93a0" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 /** Call from future save / export / share actions. Returns true when the guest was blocked. */
 export function requireAccountForRestricted() {

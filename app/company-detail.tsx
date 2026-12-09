@@ -50,6 +50,7 @@ import { nextPdfZoom, VOICE_PDF_ZOOM_DEFAULT, VOICE_PDF_ZOOM_MIN, VOICE_PDF_ZOOM
 import { VOICE_CITE_MISSING_LINE } from '@/lib/voice/cite-intent';
 import { voiceStyleConfirmLine, type VoiceAnswerStyle } from '@/lib/voice/style-intent';
 import { AccountMenu } from '@/components/account-access';
+import { LEGAL_PAGES, type LegalPage } from '@/lib/legal-content';
 import { CollectStatusNote, NotificationBell, shareCurrentAnswer } from '@/components/product-workspace';
 import HomeOverflowMenu from './home-overflow-menu';
 import { findTocPage, matchSection, buildSectionReadChunks } from '@/lib/voice/section-match';
@@ -382,6 +383,7 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
   // A reasoning model thinks before it speaks; say so instead of showing dead air.
   const [thinking, setThinking] = useState(false);
   const [mobilePane, setMobilePane] = useState(autoAskQuestion?.trim() ? 'chat' : 'dashboard');
+  const [legalSlug, setLegalSlug] = useState<LegalPage['slug'] | null>(null);
   // Conversations are reportId-scoped (server-enforced). Map survives period switches
   // within this mount so each report can resume its own thread — never cross-company,
   // and never hydrate a prior thread on a home→detail `?q=` handoff.
@@ -3340,6 +3342,11 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
           </section>
 
           <p className="cd-data-note">结论带原文，数据有出处</p>
+          <nav className="cd-legal-foot" aria-label="法律与数据说明">
+            <button type="button" onClick={() => setLegalSlug('disclaimer')}>投资免责声明</button>
+            <button type="button" onClick={() => setLegalSlug('sources')}>数据来源</button>
+            <button type="button" onClick={() => setLegalSlug('privacy')}>隐私政策</button>
+          </nav>
         </div>
       </main>
       {middleCollapsed && <div className="cd-rail cd-rail-middle"><button type="button" aria-label="展开概览栏" title="展开概览栏" aria-expanded={false} aria-controls="cd-dashboard-panel" onClick={()=>{
@@ -3610,5 +3617,20 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
         {quietToast.text}
       </div>
     )}
+    {legalSlug ? (() => {
+      const page = LEGAL_PAGES.find((item) => item.slug === legalSlug);
+      if (!page) return null;
+      return (
+        <div className="cd-legal-backdrop" onClick={() => setLegalSlug(null)}>
+          <div className="cd-legal-dialog" role="dialog" aria-modal="true" aria-label={page.title} onClick={(event) => event.stopPropagation()}>
+            <h2>{page.title}</h2>
+            {page.paragraphs.map((paragraph) => <p key={paragraph.slice(0, 24)}>{paragraph}</p>)}
+            <div className="cd-legal-dialog-actions">
+              <button type="button" className="cd-button" onClick={() => setLegalSlug(null)}>关闭</button>
+            </div>
+          </div>
+        </div>
+      );
+    })() : null}
   </section>;
 }

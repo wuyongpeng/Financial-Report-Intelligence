@@ -73,3 +73,7 @@
 .prefs-account-actions{display:flex;gap:8px;margin-top:16px}
 .prefs-account-btn{height:36px;padding:0 14px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#4b5563;font:inherit;font-size:13px;cursor:pointer}
 .prefs-account-btn.primary{border-color:#9aa3b0;background:#5b6472;color:#fff}
+
+.prefs-field-label{display:block;margin:12px 0 6px;font-size:13px;color:#4b5563}
+.prefs-field-input{width:100%;height:36px;border:1px solid #d1d5db;border-radius:8px;padding:0 10px;background:#fff;color:#1f2937;font:inherit;box-sizing:border-box}
+.prefs-llm-actions{display:flex;justify-content:flex-end;margin-top:16px}

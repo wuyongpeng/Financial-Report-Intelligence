@@ -1,4 +1,7 @@
 .acc-menu{position:relative;display:flex;align-items:center}
+.acc-login{height:28px;padding:0 12px;border:1px solid #d1d5db;border-radius:999px;background:#fff;color:#374151;font-size:13px;font-weight:600;cursor:pointer}
+.acc-login:hover{background:#f3f4f6}
+.acc-login:focus-visible{outline:3px solid #c5cad3;outline-offset:2px}
 .acc-avatar{width:28px;height:28px;border:0;padding:0;border-radius:50%;background:transparent;display:grid;place-items:center;color:#6b7280}
 .acc-avatar.is-user{background:#e8eaee;color:#4b5563;font-size:12px;font-weight:600}
 .acc-avatar:focus-visible{outline:3px solid #c5cad3;outline-offset:2px}
@@ -6,7 +9,8 @@
 .acc-panel-head{padding:6px 10px 10px}
 .acc-panel-head h2{margin:0;font-size:14px;font-weight:650;color:#3f4650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acc-panel-head p{margin:4px 0 0;font-size:12px;line-height:1.55;color:#6b7280;white-space:nowrap}
-.acc-item{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;height:auto;padding:8px 10px;border:0;background:transparent;color:#4b5563;font-size:13px;line-height:1.4;text-align:left;border-radius:8px;text-decoration:none;cursor:pointer;font:inherit;white-space:nowrap}
+.acc-item-icon{color:#6b7280;flex:none}
+.acc-item{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;height:auto;padding:8px 10px;border:0;background:transparent;color:#4b5563;font-size:13px;line-height:1.4;text-align:left;border-radius:8px;text-decoration:none;cursor:pointer;font:inherit;white-space:nowrap}
 .acc-item:hover,.acc-item.is-open{background:#f3f4f6}
 .acc-item-chevron{color:#9ca3af;font-size:13px;line-height:1;transition:transform .15s ease}
 .acc-item-chevron.is-open{transform:rotate(90deg)}

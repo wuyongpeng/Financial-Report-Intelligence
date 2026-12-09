@@ -2,9 +2,11 @@
 
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { AccountWorkspace } from '@/components/account-access';
+import { PasswordInput } from '@/components/password-input';
 import {
   getAccountView,
   openAccountDialog,
+  refreshAccount,
   subscribeAccount,
   type AccountView,
 } from '@/lib/account-client';
@@ -37,7 +39,6 @@ const TABS: Array<{ id: PrefsTab; label: string }> = [
   { id: 'cache', label: '缓存' },
 ];
 
-type ModelChoice = { id: string; model: string };
 type MemoryRow = { id: string; title: string; updated_at: string };
 
 export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) {
@@ -46,8 +47,6 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
   const [account, setAccount] = useState<AccountView>(() => getAccountView());
   const [workspace, setWorkspace] = useState<'history' | 'delete' | 'password' | null>(null);
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => readReaderPrefs());
-  const [models, setModels] = useState<ModelChoice[] | null>(null);
-  const [modelsError, setModelsError] = useState('');
   const [memories, setMemories] = useState<MemoryRow[] | null>(null);
   const [memoryError, setMemoryError] = useState('');
   const [memoryBusy, setMemoryBusy] = useState(false);
@@ -72,23 +71,10 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
   useEffect(() => subscribeAccount(() => setAccount(getAccountView())), []);
 
   useEffect(() => {
-    if (tab !== 'model') return;
-    let cancel = false;
-    setModelsError('');
-    fetch('/api/reader/models', { cache: 'no-store', credentials: 'same-origin' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('模型列表暂时读不到');
-        return response.json() as Promise<{ models?: ModelChoice[] }>;
-      })
-      .then((body) => {
-        if (cancel) return;
-        setModels(Array.isArray(body.models) ? body.models : []);
-      })
-      .catch(() => {
-        if (!cancel) setModelsError('模型列表暂时读不到');
-      });
-    return () => { cancel = true; };
-  }, [tab]);
+    if (!account.ready || account.role === 'user') return;
+    openAccountDialog('login');
+    onClose();
+  }, [account.ready, account.role, onClose]);
 
   useEffect(() => {
     if (tab !== 'cache') return;
@@ -162,9 +148,6 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
     }
   }
 
-  const concreteModels = (models ?? []).filter((item) => !/^(auto|automatic)$/i.test(item.id.trim()) && !/^(auto|automatic)$/i.test(item.model.trim()));
-  const knownModel = concreteModels.some((item) => item.id === prefs.modelId);
-
   return (
     <div className="prefs-backdrop" onClick={onClose}>
       <div
@@ -236,44 +219,7 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
               </div>
             </>
           ) : null}
-          {tab === 'model' ? (
-            <>
-              <h3>问答模型</h3>
-              <PrefsSwitch
-                on={prefs.autoModel}
-                label="自动切换"
-                hint="按已配置顺序尝试，失败后再换下一个"
-                onChange={(autoModel) => patch({ autoModel }, autoModel ? '已开启自动切换' : '已关闭自动切换')}
-              />
-              {!prefs.autoModel ? (
-                <>
-                  {modelsError ? <p className="prefs-error">{modelsError}</p> : null}
-                  <div className="prefs-choices" role="radiogroup" aria-label="问答模型">
-                    {models === null && !modelsError ? <p className="prefs-hint">正在读取已配置的模型…</p> : null}
-                    {models !== null && !modelsError && concreteModels.length === 0 ? <p className="prefs-hint">当前没有可手选的问答模型。追问会退回可核验的原文证据。</p> : null}
-                    {concreteModels.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="radio"
-                        className="prefs-choice"
-                        aria-checked={prefs.modelId === item.id}
-                        onClick={() => {
-                          if (prefs.modelId === item.id) return;
-                          patch({ modelId: item.id }, `问答模型已改为「${item.model}」`);
-                        }}
-                      >
-                        <b>{item.model}</b>
-                      </button>
-                    ))}
-                  </div>
-                  {models !== null && prefs.modelId !== 'auto' && !knownModel ? (
-                    <p className="prefs-hint">上次选择的模型当前不在配置里，问答会按自动切换。</p>
-                  ) : null}
-                </>
-              ) : null}
-            </>
-          ) : null}
+          {tab === 'model' ? <OwnLlmPanel /> : null}
           {tab === 'voice' ? (
             <>
               <h3>语音</h3>
@@ -444,6 +390,95 @@ function HabitPanel({
           )}
         </div>
       ) : null}
+    </>
+  );
+}
+
+function OwnLlmPanel() {
+  const [baseUrl, setBaseUrl] = useState('');
+  const [model, setModel] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [configured, setConfigured] = useState(false);
+  const [keyConfigured, setKeyConfigured] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch('/api/me/llm', { credentials: 'same-origin', cache: 'no-store' });
+        const body = await response.json().catch(() => ({})) as { configured?: boolean; baseUrl?: string; model?: string; keyConfigured?: boolean; error?: string };
+        if (!active) return;
+        if (!response.ok) {
+          setError(body.error || '模型配置读取失败');
+          return;
+        }
+        setConfigured(Boolean(body.configured));
+        setKeyConfigured(Boolean(body.keyConfigured));
+        setBaseUrl(body.baseUrl || '');
+        setModel(body.model || '');
+        setApiKey('');
+      } catch {
+        if (active) setError('模型配置读取失败');
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  async function save() {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/me/llm', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ baseUrl, model, apiKey }),
+      });
+      const body = await response.json().catch(() => ({})) as { error?: string; configured?: boolean; keyConfigured?: boolean; baseUrl?: string; model?: string };
+      if (!response.ok) {
+        setError(body.error || '保存失败');
+        return;
+      }
+      setConfigured(Boolean(body.configured));
+      setKeyConfigured(Boolean(body.keyConfigured));
+      setBaseUrl(body.baseUrl || '');
+      setModel(body.model || '');
+      setApiKey('');
+      setMessage('已保存。未配置自己的模型时仍可使用系统 AI（每天最多 10 次）。');
+      await refreshAccount();
+    } catch {
+      setError('保存失败，请稍后重试');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <h3>问答模型</h3>
+      {!configured ? (
+        <>
+          <p className="prefs-lead">模型未配置</p>
+          <p className="prefs-lead">填上接口地址、模型名和密钥。密钥只留在服务端。</p>
+        </>
+      ) : (
+        <p className="prefs-lead">已配置自己的模型。密钥只留在服务端；再次打开时密钥框为空，留空保存表示保留已有密钥。</p>
+      )}
+      <label className="prefs-field-label" htmlFor="prefs-llm-base">接口地址</label>
+      <input id="prefs-llm-base" className="prefs-field-input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://网关主机/v1" autoComplete="off" />
+      <label className="prefs-field-label" htmlFor="prefs-llm-model">模型名</label>
+      <input id="prefs-llm-model" className="prefs-field-input" value={model} onChange={(e) => setModel(e.target.value)} placeholder="例如 gpt-4.1-mini" autoComplete="off" />
+      <label className="prefs-field-label" htmlFor="prefs-llm-key">密钥</label>
+      <PasswordInput id="prefs-llm-key" className="prefs-field-input" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={keyConfigured ? '留空则保留已有密钥' : '必填'} autoComplete="off" />
+      {error ? <p className="prefs-error">{error}</p> : null}
+      {message ? <p className="prefs-hint">{message}</p> : null}
+      <div className="prefs-llm-actions">
+        <button type="button" className="prefs-account-btn primary" disabled={busy || !baseUrl.trim() || !model.trim() || (!apiKey.trim() && !keyConfigured)} onClick={() => void save()}>{busy ? '保存中…' : '保存'}</button>
+      </div>
     </>
   );
 }

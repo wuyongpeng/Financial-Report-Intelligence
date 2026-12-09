@@ -19,23 +19,25 @@ test('home and company detail place the account avatar next to the overflow menu
   assert.match(detail, /HomeOverflowMenu showSources=\{false\}/);
 });
 
-test('guest avatar panel uses the specified copy and has a login action', () => {
+test('logged-out top-right is a single login button without guest avatar menu', () => {
   const source = read('components/account-access.tsx');
   const css = read('components/account-access.css');
-  assert.match(source, /title=\{guest \? '访客模式' :/);
+  assert.match(source, /className="acc-login"/);
+  assert.match(source, />登录</);
+  assert.doesNotMatch(source, /GuestAvatarIcon|strokeDasharray|is-guest/);
+  assert.doesNotMatch(source, /title=\{guest \? '访客模式' :/);
   assert.doesNotMatch(source, /当前为访客，数据仅本地 \/ 会话有效，关闭页面会丢失/);
   assert.doesNotMatch(source, /acc-banner|dismissGuestBanner|bannerDismissed/);
   assert.doesNotMatch(css, /acc-banner/);
   const accountClient = read('lib/account-client.ts');
   assert.doesNotMatch(accountClient, /bannerDismissed|dismissGuestBanner|eva-guest-banner-dismissed/);
-  assert.match(source, />登录</);
   assert.doesNotMatch(source, />立即注册</);
   assert.match(source, /没有账号？去注册/);
   assert.match(css, /acc-switch\.is-link/);
   assert.match(css, /#3064db/);
+  assert.match(css, /\.acc-login\{/);
   assert.match(source, /系统 AI 今日剩余|可浏览财报/);
   assert.doesNotMatch(source, /今日可对话 9 次/);
-  assert.match(source, /strokeDasharray/);
   assert.match(source, /建议注册/);
   assert.match(source, /超过限额/);
   assert.doesNotMatch(source, /可联系管理员修改配额/);
@@ -43,7 +45,7 @@ test('guest avatar panel uses the specified copy and has a login action', () => 
   assert.doesNotMatch(css, /#dc2626|#e11d48|#ef4444|cd-red/);
 });
 
-test('avatar menu absorbs overflow actions and expands 了解更多 downward in the same card', () => {
+test('logged-in avatar menu has icons and drops 服务条款 and 模型设置', () => {
   const source = read('components/account-access.tsx');
   const css = read('components/account-access.css');
   const overflow = read('app/home-overflow-menu.tsx');
@@ -52,15 +54,17 @@ test('avatar menu absorbs overflow actions and expands 了解更多 downward in 
   const detail = read('app/company-detail.tsx');
   const prefs = read('app/reader-prefs-dialog.tsx');
   const legal = read('app/legal/page.tsx');
+  const modelsRoute = read('app/api/reader/models/route.ts');
+  const meLlm = read('app/api/me/llm/route.ts');
 
   assert.match(source, /账号设置/);
   assert.match(source, /发送反馈/);
   assert.doesNotMatch(source, /了解更多/);
   assert.match(source, /帮助中心/);
-  assert.match(source, /服务条款/);
+  assert.doesNotMatch(source, /服务条款/);
+  assert.doesNotMatch(source, /href="\/legal"/);
   assert.match(source, /关于Eva/);
   assert.match(source, /href="\/docs"/);
-  assert.match(source, /href="\/legal"/);
   assert.match(source, /退出登录/);
   assert.match(source, /系统 AI 今日剩余/);
   assert.match(source, /系统 AI 次数不限/);
@@ -70,7 +74,11 @@ test('avatar menu absorbs overflow actions and expands 了解更多 downward in 
   assert.match(source, /requestHomeMenuAction\('about'\)/);
   assert.doesNotMatch(source, /acc-more-group/);
   assert.doesNotMatch(source, /acc-item-more/);
-  assert.match(source, /模型设置/);
+  assert.doesNotMatch(source, /模型设置/);
+  assert.match(source, /name="settings"/);
+  assert.match(source, /name="feedback"/);
+  assert.match(source, /name="help"/);
+  assert.match(source, /name="about"/);
   assert.match(css, /width:max-content/);
   assert.doesNotMatch(source, /acc-flyout/);
   assert.doesNotMatch(css, /acc-flyout/);
@@ -86,15 +94,28 @@ test('avatar menu absorbs overflow actions and expands 了解更多 downward in 
   assert.match(home, /<AccountMenu \/>/);
   assert.match(home, /<HomeOverflowMenu showSources=\{false\} \/>/);
   assert.match(detail, /HomeOverflowMenu showSources=\{false\}/);
+  assert.match(detail, /cd-legal-foot/);
+  assert.match(detail, /投资免责声明/);
+  assert.match(detail, /数据来源/);
+  assert.match(detail, /隐私政策/);
+  assert.match(detail, /LEGAL_PAGES/);
 
   assert.match(prefs, /账号设置/);
   assert.match(prefs, /id: 'account', label: '账户'/);
   assert.match(prefs, /useState<PrefsTab>\('account'\)/);
   assert.doesNotMatch(prefs, /偏好设置/);
   assert.match(prefs, /AccountWorkspace/);
-  assert.match(prefs, /立即注册/);
   assert.match(prefs, /修改密码/);
   assert.match(prefs, /setWorkspace\('password'\)/);
+  assert.match(prefs, /问答模型/);
+  assert.match(prefs, /OwnLlmPanel|\/api\/me\/llm/);
+  assert.match(prefs, /模型未配置/);
+  assert.match(prefs, /填上接口地址、模型名和密钥/);
+  assert.doesNotMatch(prefs, /已开启自动切换/);
+  assert.doesNotMatch(prefs, /\/api\/reader\/models/);
+  assert.match(modelsRoute, /请先登录/);
+  assert.match(modelsRoute, /appSessionUsername/);
+  assert.match(meLlm, /请先登录/);
   assert.match(source, /panel: 'history' \| 'delete' \| 'password'/);
   assert.match(source, /htmlFor="acc-password-current"/);
   assert.match(source, /htmlFor="acc-password-new"/);
