@@ -33,8 +33,8 @@ services:
     environment:
       DOMAIN: ${DOMAIN:-:80}
     ports:
-      - "80:80"
-      - "443:443"
+      # Host nginx owns 80/443 (auto.duiying.cc, duiying.cc). Eva is published on 9090.
+      - "9090:80"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ${DATA_DIR:-./data}/caddy-data:/data
