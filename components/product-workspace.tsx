@@ -20,6 +20,9 @@ export function ProductFooter() {
 
 type BellItem = { id: string; title: string; body: string; href: string | null; readAt: string | null; code: string };
 
+// 铃铛入口先全部隐藏（首页与公司详情页共用此组件）；组件与后端通知逻辑保留，改回 false 即恢复。
+const NOTIFICATION_BELL_HIDDEN = true;
+
 export function NotificationBell() {
   const pathname = usePathname();
   const router = useRouter();
@@ -53,7 +56,7 @@ export function NotificationBell() {
   }
 
   useEffect(() => {
-    if (pathname?.startsWith('/admin')) return;
+    if (NOTIFICATION_BELL_HIDDEN || pathname?.startsWith('/admin')) return;
     void load();
     const timer = window.setInterval(() => { void load(); }, 45_000);
     return () => window.clearInterval(timer);
@@ -75,7 +78,7 @@ export function NotificationBell() {
     };
   }, [open]);
 
-  if (pathname?.startsWith('/admin') || !ready || !signedIn) return null;
+  if (NOTIFICATION_BELL_HIDDEN || pathname?.startsWith('/admin') || !ready || !signedIn) return null;
 
   async function openItem(item: BellItem) {
     if (!item.readAt) {
