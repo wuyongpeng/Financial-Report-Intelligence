@@ -36,7 +36,7 @@ test('logged-out top-right is a single login button without guest avatar menu', 
   assert.match(css, /acc-switch\.is-link/);
   assert.match(css, /#3064db/);
   assert.match(css, /\.acc-login\{/);
-  assert.match(source, /系统 AI 今日剩余|可浏览财报/);
+  assert.doesNotMatch(source, /系统 AI 今日剩余|未配置自己的模型|系统 AI 次数不限/);
   assert.doesNotMatch(source, /今日可对话 9 次/);
   assert.match(source, /建议注册/);
   assert.match(source, /超过限额/);
@@ -66,8 +66,11 @@ test('logged-in avatar menu has icons and drops 服务条款 and 模型设置', 
   assert.match(source, /关于Eva/);
   assert.match(source, /href="\/docs"/);
   assert.match(source, /退出登录/);
-  assert.match(source, /系统 AI 今日剩余/);
-  assert.match(source, /系统 AI 次数不限/);
+  assert.doesNotMatch(source, /系统 AI 今日剩余|未配置自己的模型|系统 AI 次数不限/);
+  assert.match(source, /<h2>\{account\.username\}<\/h2>/);
+  assert.match(css, /\.acc-panel-head h2\{[^}]*font-weight:400/);
+  assert.match(css, /\.acc-avatar\.is-user\{background:transparent/);
+  assert.match(source, /viewBox="5\.2 5\.6 21\.6 21\.6"/);
   assert.doesNotMatch(source, /注册后可对话 100 次/);
   assert.match(source, /requestHomeMenuAction\('prefs'\)/);
   assert.match(source, /requestHomeMenuAction\('feedback'\)/);

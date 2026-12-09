@@ -49,16 +49,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function quotaCaption(account: AccountView, guest: boolean) {
-  if (account.quota?.adminSession || account.quota?.unlimited) return '系统 AI 次数不限';
-  if (guest) return '可浏览财报；注册或登录后才能使用 AI';
-  const custom = account.quota?.customLlmConfigured ? ' · 已配置自己的模型' : ' · 未配置自己的模型';
-  if (account.quota?.remaining != null) {
-    return `系统 AI 今日剩余 ${account.quota.remaining} 次${custom}`;
-  }
-  return `可使用系统 AI（每天最多 10 次）${custom}`;
-}
-
 export function AccountMenu() {
   const pathname = usePathname();
   const account = useAccountView();
@@ -100,8 +90,6 @@ export function AccountMenu() {
     );
   }
 
-  const remaining = quotaCaption(account, false);
-
   function closeMenu() {
     setOpen(false);
   }
@@ -118,13 +106,15 @@ export function AccountMenu() {
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
       >
-        <span>{(account.username || '用').slice(0, 1)}</span>
+        <svg viewBox="5.2 5.6 21.6 21.6" width="28" height="28" aria-hidden="true">
+          <circle cx="16" cy="12.2" r="3.6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M8.2 24.2c1.7-3.8 4.4-5.6 7.8-5.6s6.1 1.8 7.8 5.6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
       </button>
       {open ? (
         <div className="acc-panel" id={menuId} role="menu" aria-label="账户">
           <div className="acc-panel-head">
             <h2>{account.username}</h2>
-            <p>{remaining}</p>
           </div>
           <button type="button" role="menuitem" className="acc-item" onClick={() => { closeMenu(); requestHomeMenuAction('prefs'); }}>
             <Icon name="settings" size={16} className="acc-item-icon" />

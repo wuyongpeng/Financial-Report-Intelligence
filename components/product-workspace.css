@@ -3,8 +3,8 @@
 .pw-footer a{color:#5b6573;text-decoration:none}
 .pw-footer a:hover{color:#1f2937;text-decoration:underline}
 .pw-bell{position:relative}
-.pw-bell-btn{width:28px;height:28px;border:0;border-radius:50%;background:#f3f5f8;color:#4b5563;display:grid;place-items:center;cursor:pointer;position:relative}
-.pw-bell-btn:hover{background:#e8ebf0}
+.pw-bell-btn{width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:#4b5563;display:grid;place-items:center;cursor:pointer;position:relative}
+.pw-bell-btn:hover{background:transparent}
 .pw-bell-dot{position:absolute;top:-1px;right:-1px;min-width:14px;height:14px;padding:0 3px;border-radius:999px;background:#4b5563;color:#fff;font-size:9px;line-height:14px;text-align:center}
 .pw-bell-panel{position:absolute;right:0;top:calc(100% + 8px);width:min(360px,calc(100vw - 24px));background:#fff;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 12px 36px #13213b1f;z-index:40;padding:12px;max-height:min(70vh,420px);overflow:auto}
 .pw-bell-panel h2{margin:0 0 8px;font-size:14px}
