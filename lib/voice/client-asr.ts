@@ -2,7 +2,7 @@ export type AsrEvent =
   | { type: 'ready' }
   | { type: 'partial'; text: string }
   | { type: 'final'; text: string }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string; code?: string };
 
 function isLoopbackHost() {
   const h = window.location.hostname;
@@ -45,15 +45,15 @@ export function openAsrSession(onEvent: (ev: AsrEvent) => void): AsrSession {
   let ready = false;
   let reported = false;
   let closedByClient = false;
-  const reportError = (message: string) => {
+  const reportError = (message: string, code?: string) => {
     if (reported) return;
     reported = true;
-    onEvent({ type: 'error', message });
+    onEvent({ type: 'error', message, ...(code ? { code } : {}) });
   };
 
   ws.onmessage = (event) => {
     if (typeof event.data !== 'string') return;
-    let msg: { type?: string; text?: string; message?: string };
+    let msg: { type?: string; text?: string; message?: string; code?: string };
     try {
       msg = JSON.parse(event.data);
     } catch {
@@ -64,7 +64,7 @@ export function openAsrSession(onEvent: (ev: AsrEvent) => void): AsrSession {
       onEvent({ type: 'ready' });
     } else if (msg.type === 'partial') onEvent({ type: 'partial', text: msg.text ?? '' });
     else if (msg.type === 'final') onEvent({ type: 'final', text: msg.text ?? '' });
-    else if (msg.type === 'error') reportError(msg.message ?? 'ASR 错误');
+    else if (msg.type === 'error') reportError(msg.message ?? 'ASR 错误', msg.code);
   };
 
   ws.onerror = () =>

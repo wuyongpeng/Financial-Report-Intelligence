@@ -232,7 +232,7 @@ async function migrate() {
       username TEXT NOT NULL,
       username_key TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      quota_limit INTEGER NOT NULL DEFAULT 10,
+      quota_limit INTEGER NOT NULL DEFAULT 20,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
@@ -241,6 +241,7 @@ async function migrate() {
       count INTEGER NOT NULL DEFAULT 0,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
+    await tx`ALTER TABLE app_users ALTER COLUMN quota_limit SET DEFAULT 20`;
     await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS email TEXT`;
     await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS email_notify BOOLEAN NOT NULL DEFAULT TRUE`;
     await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS unlimited BOOLEAN NOT NULL DEFAULT FALSE`;

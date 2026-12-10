@@ -30,7 +30,7 @@ import { AnswerFeedback, type AnswerFeedbackPayload } from './answer-feedback';
 import PdfEvidence from './pdf-evidence';
 import { Icon } from './ui-icons';
 import { clientUuid } from '@/lib/client-uuid';
-import { handleQuotaFailure, refreshAccount, requestLoginForRestricted } from '@/lib/account-client';
+import { guestAiBlocked, handleQuotaFailure, openAccountDialog, refreshAccount, requestLoginForRestricted } from '@/lib/account-client';
 import { ensureGuestCookie } from '@/lib/guest-session-client';
 import { reflectReaderMemory } from '@/lib/reader-memory-client';
 import { CONVERSATION_DELETED_EVENT, MEMORY_CLEARED_EVENT, readReaderPrefs, readerChatFields } from '@/lib/reader-prefs-client';
@@ -2622,6 +2622,11 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
           : isDataDoubtQuestion(typed)
             ? DATA_DOUBT_REPLY
             : '';
+      if (guide && guestAiBlocked()) {
+        openAccountDialog('register');
+        releasePreflight();
+        return;
+      }
       if (guide) {
         setQuestion('');
         setMessages(current => [...current, { role: 'user', text: typed, local: true }, { role: 'assistant', text: guide, local: true }]);
@@ -2635,6 +2640,11 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
       try {
         const turn = await requestAssistantTurn({ question: typed, surface: 'report', context: `${selected.company_name} ${period(selected)}`, history: messages.slice(-8).map(row => ({ role: row.role, content: row.text })) }, controller.signal);
         if (!ownsTurn()) { releasePreflight(); return; }
+        if (turn.kind === 'login_required') {
+          openAccountDialog('register');
+          releasePreflight();
+          return;
+        }
         if (turn.kind !== 'domain') {
           const line = turn.kind === 'feedback' ? FEEDBACK_REVIEW_LINE : turn.kind === 'unavailable' ? assistantTurnFailureMessage(turn.reason) : turn.answer;
           setQuestion('');
@@ -2759,6 +2769,7 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
     const targetModule = moduleForQuestion(assembled); if (targetModule) focusModule(targetModule);
     let answer = '';
     let revealed = '';
+    let loginRequired = false;
     let lastEvidence: Citation[] | undefined;
     const clearTypewriter = () => {
       if (requestRef.current !== controller) return;
@@ -2835,7 +2846,7 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
       const rewrite = extra?.rewrite ?? styleRewrite;
       const chatPrefs = readerChatFields(question);
       const response = await fetch('/api/chat', { method:'POST', signal:controller.signal, credentials:'same-origin', headers:{ 'content-type':'application/json' },body:JSON.stringify({ reportId:id, ...(conversationId ? { conversationId } : {}), requestId:clientUuid(), question, ...(focusPayload.length ? { focus: focusPayload } : {}), ...(rewrite ? { rewrite } : {}), ...(spoken ? { spoken: true } : {}), readingLevel: chatPrefs.readingLevel, ...(chatPrefs.modelId ? { modelId: chatPrefs.modelId } : {}), ...(chatPrefs.readerMemory ? { readerMemory: chatPrefs.readerMemory } : {}), stream:true }) });
-      if (!response.ok || !response.body) { const failure = await response.json().catch(()=>({})) as { error?: string; code?: string; quota?: unknown }; if (handleQuotaFailure(failure)) throw new Error(failure.error ?? '已超过对话限额'); throw new Error(failure.error ?? '问答服务暂时不可用'); } else { void refreshAccount(); }
+      if (!response.ok || !response.body) { const failure = await response.json().catch(()=>({})) as { error?: string; code?: string; quota?: unknown }; if (response.status === 401 || failure.code === 'ai_login_required') { loginRequired = true; throw new Error('ai_login_required'); } if (handleQuotaFailure(failure)) throw new Error(failure.error ?? '已超过对话限额'); throw new Error(failure.error ?? '问答服务暂时不可用'); } else { void refreshAccount(); }
       const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '';
       while (true) {
         const {done,value:chunk} = await reader.read();
@@ -2854,7 +2865,13 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
         void ask(question, { ...extra, retried: true, replaceAt: slot, focus: focusPayload, spoken: Boolean(extra?.spoken || voiceConvRef.current) });
         return;
       }
-      if (!controller.signal.aborted) {
+      if (loginRequired) {
+        // Guest asked: the register dialog is the only response. Drop the pending assistant placeholder.
+        if (requestRef.current === controller && activeId.current === id) {
+          setMessages(m => m.length && m[m.length - 1].role === 'assistant' && !m[m.length - 1].text ? m.slice(0, -1) : m);
+        }
+        openAccountDialog('register');
+      } else if (!controller.signal.aborted) {
         answer = error instanceof Error ? error.message : '问答服务暂时不可用，请稍后重试。';
         update();
       }
@@ -2924,7 +2941,7 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
             voiceUtteranceHandledRef.current = false;
             resumeVoiceConversation();
           });
-      } else if (voiceConvRef.current) {
+      } else if (voiceConvRef.current && !loginRequired) {
         // No answer / stopped / switched report: keep the conversation going.
         resumeVoiceConversation();
       }

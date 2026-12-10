@@ -239,7 +239,7 @@ export function OwnLlmPanel() {
       if (body.mode === 'system') {
         setMessage(body.systemModel ? `已切换为系统默认模型（${body.systemModel}）。` : '已切换为系统默认模型。');
       } else {
-        setMessage('已保存。未配置自己的模型时仍可使用系统 AI（每天最多 10 次）。');
+        setMessage('已保存。未配置自己的模型时仍可使用系统 AI（每天最多 20 次）。');
       }
       await refreshAccount();
     } catch {

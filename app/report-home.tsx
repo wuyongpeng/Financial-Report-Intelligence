@@ -68,7 +68,7 @@ import { readContractJson } from '@/contracts/common';
 import { parseReportListResponse } from '@/contracts/reports';
 import { buildHomePlaceholders, DEFAULT_HOME_PLACEHOLDERS, type PlaceholderSeed } from '@/lib/home-placeholders';
 import { prependPersonalizedPlaceholders } from '@/lib/home-prompts-shared';
-import { handleAskResponse, requestLoginForRestricted } from '@/lib/account-client';
+import { guestAiBlocked, handleAskResponse, openAccountDialog, requestLoginForRestricted } from '@/lib/account-client';
 import { ProductFooter } from '@/components/product-workspace';
 import { productCollectStatus } from '@/lib/product-status';
 import { ensureGuestCookie } from '@/lib/guest-session-client';
@@ -1140,6 +1140,11 @@ export default function ReportHome({ githubIcon }: { githubIcon?: ReactNode } = 
     setHomeAnswer(null);
 
     const local = answerHomeRosterLocally(raw, rows);
+    // Opening a company page is browsing; only a locally answered question needs an account.
+    if (guestAiBlocked() && local?.answer && !local.openCode) {
+      openAccountDialog('register');
+      return;
+    }
     if (local?.openCode) {
       await deliverHomeAnswer(local.answer, opts);
       const hit = coverage.find((c) => c.code === local.openCode) ?? matchCompany(local.openCode, coverage);
@@ -1176,7 +1181,7 @@ export default function ReportHome({ githubIcon }: { githubIcon?: ReactNode } = 
       });
       const handled = await handleAskResponse(response);
       assertHomeVoiceTurn(turn);
-      if (handled.kind === 'quota') return;
+      if (handled.kind === 'auth' || handled.kind === 'quota') return;
       if (handled.kind !== 'ok') throw new Error(`home ask ${response.status}`);
       const payload = handled.body as { answer?: string; openCode?: string | null };
       assertHomeVoiceTurn(turn);
@@ -1215,6 +1220,10 @@ export default function ReportHome({ githubIcon }: { githubIcon?: ReactNode } = 
     setHomeAnswer(null);
     // Local refuse for clear invest asks — no LLM needed.
     if (/买|卖|加仓|减仓|荐股|目标价|能不能买|该不该买|值得买/.test(raw)) {
+      if (guestAiBlocked()) {
+        openAccountDialog('register');
+        return;
+      }
       await deliverHomeAnswer(
         '我不做证券买卖建议。可以说公司名或六位代码，我帮你看已入库财报里的经营数据。',
         opts,
@@ -1241,7 +1250,7 @@ export default function ReportHome({ githubIcon }: { githubIcon?: ReactNode } = 
       });
       const handled = await handleAskResponse(response);
       assertHomeVoiceTurn(turn);
-      if (handled.kind === 'quota') return;
+      if (handled.kind === 'auth' || handled.kind === 'quota') return;
       if (handled.kind !== 'ok') throw new Error(`home chitchat ${response.status}`);
       const payload = handled.body as { answer?: string };
       assertHomeVoiceTurn(turn);
@@ -1355,6 +1364,10 @@ export default function ReportHome({ githubIcon }: { githubIcon?: ReactNode } = 
     reflectReaderMemory({ question: raw });
     homeVoiceTurnsRef.current.recordUser(turn, raw, (content) => pushTurn('user', content));
     if (isReportReadingGuideQuestion(raw)) {
+      if (guestAiBlocked()) {
+        openAccountDialog('register');
+        return;
+      }
       setSubmitting(true);
       if (homeVoiceApiRef.current.active) homeVoiceApiRef.current.setBusy(true);
       try {
@@ -1389,6 +1402,10 @@ export default function ReportHome({ githubIcon }: { githubIcon?: ReactNode } = 
     if (!isNamedIssuerCompare(raw, listedForAsk.length)) try {
       const semantic = isDirectCompanySelection(raw, [...coverage, ...listedForAsk]) ? { kind: 'domain' as const } : await requestAssistantTurn({ question: raw, surface: 'home', history: getHomeChatTurns().slice(0, -1).slice(-8) }, turn?.signal ?? new AbortController().signal);
       assertHomeVoiceTurn(turn);
+      if (semantic.kind === 'login_required') {
+        openAccountDialog('register');
+        return;
+      }
       if (semantic.kind !== 'domain') {
         if (!opts?.fromVoice && semantic.kind !== 'unavailable') setSearch('');
         if (semantic.kind === 'unavailable') {

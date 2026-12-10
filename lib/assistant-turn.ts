@@ -4,7 +4,7 @@ import { readReaderPrefs } from '@/lib/reader-prefs-client';
 /** Shared, client-safe semantic response contract. No arbitrary model tools. */
 export type FeedbackDraftAction = { type: 'open_feedback'; category: '体验问题' | '功能建议' | '数据不准' | '其它'; draft: string };
 export type AssistantTurnFailure = 'not_configured' | 'timeout' | 'upstream' | 'invalid_response' | 'cancelled';
-export type AssistantTurn = { kind: 'unavailable'; reason: AssistantTurnFailure } | { kind: 'domain' } | { kind: 'conversation'; answer: string } | { kind: 'feedback'; action: FeedbackDraftAction };
+export type AssistantTurn = { kind: 'unavailable'; reason: AssistantTurnFailure } | { kind: 'login_required' } | { kind: 'domain' } | { kind: 'conversation'; answer: string } | { kind: 'feedback'; action: FeedbackDraftAction };
 export const FEEDBACK_REVIEW_LINE = '反馈已打开，请确认内容，没问题后再亲自点击发送。';
 
 export function unavailableAssistantTurn(reason: AssistantTurnFailure): Extract<AssistantTurn, { kind: 'unavailable' }> {
@@ -20,7 +20,8 @@ export function assistantTurnFailureMessage(reason: AssistantTurnFailure): strin
 export function parseAssistantTurn(value: unknown): AssistantTurn {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return unavailableAssistantTurn('invalid_response');
   const row = value as Record<string, unknown>;
-  if (row.kind === 'domain' && Object.keys(row).length === 1) return { kind: 'domain' };
+  // The HTTP envelope adds `quota` next to the semantic result; it is not part of the intent.
+  if (row.kind === 'domain' && Object.keys(row).every(key => key === 'kind' || key === 'quota')) return { kind: 'domain' };
   if (row.kind === 'unavailable' && ['not_configured', 'timeout', 'upstream', 'invalid_response', 'cancelled'].includes(String(row.reason))) return unavailableAssistantTurn(row.reason as AssistantTurnFailure);
   if (row.kind === 'conversation' && typeof row.answer === 'string' && row.answer.trim() && row.answer.length <= 240 && !row.action && !/[\p{N}<>]|【E/u.test(row.answer)) {
     return { kind: 'conversation', answer: row.answer.trim() };
@@ -53,7 +54,11 @@ export async function requestAssistantTurn(input: {
         ...(modelId ? { modelId } : {}),
       }),
     });
-    if (!response.ok) return unavailableAssistantTurn('upstream');
+    if (!response.ok) {
+      const failure = await response.json().catch(() => ({})) as { code?: string };
+      if (response.status === 401 && failure.code === 'ai_login_required') return { kind: 'login_required' };
+      return unavailableAssistantTurn('upstream');
+    }
     const turn = parseAssistantTurn(await response.json());
     if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
     return turn;

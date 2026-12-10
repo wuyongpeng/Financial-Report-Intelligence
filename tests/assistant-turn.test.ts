@@ -191,3 +191,7 @@ test('known literal company/code and ambiguous name selection stay deterministic
   for (const raw of ['京东方A', '000725', '东鹏', '京东方A财报']) assert.equal(isDirectCompanySelection(raw, rows), true, raw);
   for (const raw of ['京东方A的排版太乱了，我想反馈', '对比京东方A和立讯精密的ROE', '这里的数据错了想反馈', '谢谢', '京东方A营收多少']) assert.equal(isDirectCompanySelection(raw, rows), false, raw);
 });
+
+test('domain result stays domain when the HTTP envelope adds quota', () => {
+  assert.deepEqual(parseAssistantTurn({ kind: 'domain', quota: { remaining: 3 } }), { kind: 'domain' });
+});

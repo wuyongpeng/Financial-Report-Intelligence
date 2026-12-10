@@ -203,7 +203,7 @@ export function UsersAdminClient() {
             );
           })}
         </div>
-        <AdminHelpTip text="仅列出已注册用户，不含访客。可调整每日系统 AI 次数、设为不限次数、停用或重置密码。旧默认 100 会按每天 10 次解释，不再作为累计上限。时间均为 Asia/Shanghai。" />
+        <AdminHelpTip text="仅列出已注册用户，不含访客。可调整每日系统 AI 次数、设为不限次数、停用或重置密码。旧默认 10 和 100 会按每天 20 次解释，不再作为累计上限。时间均为 Asia/Shanghai。" />
       </div>
 
       {editing ? (

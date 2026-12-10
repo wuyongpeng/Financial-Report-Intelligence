@@ -18,7 +18,7 @@ const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen
 /** Guests cannot use AI; kept at 0 for compatibility with older UI checks. */
 export const GUEST_DAILY_ASK_LIMIT = 0;
 /** Daily cap when a registered user uses the system-configured AI (Asia/Shanghai day). */
-export const SYSTEM_AI_DAILY_ASK_LIMIT = 10;
+export const SYSTEM_AI_DAILY_ASK_LIMIT = 20;
 /** Legacy cumulative default in older app_users.quota_limit rows. */
 export const LEGACY_REGISTERED_ASK_LIMIT = 100;
 /** @deprecated alias of SYSTEM_AI_DAILY_ASK_LIMIT */
@@ -70,7 +70,8 @@ export class AiLoginRequiredError extends ApiError {
  */
 export function resolveSystemAiDailyLimit(quotaLimit: number | null | undefined, unlimited: boolean) {
   if (unlimited) return null;
-  if (quotaLimit == null || quotaLimit === LEGACY_REGISTERED_ASK_LIMIT) return SYSTEM_AI_DAILY_ASK_LIMIT;
+  // Stored 10 is the previous daily default; stored 100 is the older cumulative default.
+  if (quotaLimit == null || quotaLimit === LEGACY_REGISTERED_ASK_LIMIT || quotaLimit === 10) return SYSTEM_AI_DAILY_ASK_LIMIT;
   return Math.max(1, Math.floor(quotaLimit));
 }
 

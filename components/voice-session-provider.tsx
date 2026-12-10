@@ -1,5 +1,6 @@
 'use client';
 import { finalAsrTranscript } from '@/lib/voice/final-transcript';
+import { openAccountDialog } from '@/lib/account-client';
 
 import { isFeedbackDrawerOpen } from '@/lib/feedback-draft-client';
 import {
@@ -565,7 +566,14 @@ export function VoiceSessionProvider({ children }: { children: ReactNode }) {
           setListening(false);
           void handleUtteranceRef.current(finalText);
         }
-        if (ev.type === 'error') fail(ev.message);
+        if (ev.type === 'error') {
+          if (ev.code === 'ai_login_required') {
+            openAccountDialog('register');
+            end(undefined, { cue: 'none' });
+            return;
+          }
+          fail(ev.message);
+        }
       });
       asrSessionRef.current = session;
       const opening = startPcmCapture((chunk) => {

@@ -112,7 +112,7 @@ test('quota parsing and unlimited source treat env and database flags independen
   assert.equal(canClearDbUnlimited('env'), false);
   assert.equal(canClearDbUnlimited('db'), true);
   assert.equal(canClearDbUnlimited('both'), true);
-  assert.equal(DEFAULT_USER_QUOTA, 10);
+  assert.equal(DEFAULT_USER_QUOTA, 20);
   assert.equal(GUEST_DAILY_ASK_LIMIT, 0);
 });
 

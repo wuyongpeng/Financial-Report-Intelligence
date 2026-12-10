@@ -18,10 +18,10 @@ import {
   verifyPassword,
 } from '../lib/app-account';
 
-test('guest cannot use AI; registered system AI defaults to 10/day', () => {
+test('guest cannot use AI; registered system AI defaults to 20/day', () => {
   assert.equal(GUEST_DAILY_ASK_LIMIT, 0);
-  assert.equal(SYSTEM_AI_DAILY_ASK_LIMIT, 10);
-  assert.equal(REGISTERED_ASK_LIMIT, 10);
+  assert.equal(SYSTEM_AI_DAILY_ASK_LIMIT, 20);
+  assert.equal(REGISTERED_ASK_LIMIT, 20);
   assert.equal(LEGACY_REGISTERED_ASK_LIMIT, 100);
   assert.equal(SUGGEST_REGISTER_AFTER, 3);
   assert.equal(shouldSuggestRegister('guest', 3), false);
@@ -29,9 +29,10 @@ test('guest cannot use AI; registered system AI defaults to 10/day', () => {
   assert.equal(shouldSuggestRegister('user', 4), false);
 });
 
-test('legacy quota_limit 100 maps to daily 10; custom quotas become daily caps; unlimited stays unlimited', () => {
-  assert.equal(resolveSystemAiDailyLimit(100, false), 10);
-  assert.equal(resolveSystemAiDailyLimit(undefined, false), 10);
+test('legacy quota_limit 10 and 100 map to daily 20; custom quotas become daily caps; unlimited stays unlimited', () => {
+  assert.equal(resolveSystemAiDailyLimit(100, false), 20);
+  assert.equal(resolveSystemAiDailyLimit(10, false), 20);
+  assert.equal(resolveSystemAiDailyLimit(undefined, false), 20);
   assert.equal(resolveSystemAiDailyLimit(30, false), 30);
   assert.equal(resolveSystemAiDailyLimit(100, true), null);
   assert.equal(resolveSystemAiDailyLimit(30, true), null);

@@ -89,7 +89,7 @@ export async function handleAskResponse(response: Response) {
   const body = await response.json().catch(() => ({})) as { code?: string; quota?: QuotaState; error?: string; answer?: string; openCode?: string | null; mode?: string };
   if (response.status === 401 || body.code === 'ai_login_required') {
     applyQuota(body.quota);
-    setView({ dialog: 'restricted', error: body.error || '' });
+    setView({ dialog: 'register', error: '' });
     return { kind: 'auth' as const, body };
   }
   if (response.status === 429 || body.code === 'quota_exceeded') {
@@ -106,7 +106,7 @@ export async function handleAskResponse(response: Response) {
 export function handleQuotaFailure(body: { code?: string; quota?: QuotaState | unknown; error?: string }) {
   if (body.code === 'ai_login_required') {
     applyQuota(body.quota as QuotaState | undefined);
-    setView({ dialog: 'restricted', error: body.error || '' });
+    setView({ dialog: 'register', error: '' });
     return true;
   }
   if (body.code === 'quota_exceeded' || body.quota) {
@@ -124,6 +124,11 @@ export function openAccountDialog(dialog: Exclude<AccountDialog, null>) {
 export function closeAccountDialog() {
   if (view.dialog === 'suggest') writeFlag(SUGGEST_KEY);
   setView({ dialog: null, error: '' });
+}
+
+/** Guest (server says AI needs an account: quota.aiAllowed === false). Admin sessions stay allowed even with role guest. */
+export function guestAiBlocked() {
+  return view.quota?.aiAllowed === false;
 }
 
 export function requestLoginForRestricted() {
