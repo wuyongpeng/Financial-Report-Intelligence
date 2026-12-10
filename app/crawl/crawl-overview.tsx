@@ -2757,7 +2757,7 @@ export default function CrawlOverview({ embedded = false }: { embedded?: boolean
                 ) : null}
                 {voiceProbe ? (
                   <ul className="co-llm-probe-list" aria-label="语音 ASR/TTS">
-                    <li className={voiceProbe.apiKeyConfigured && voiceProbe.apiKeyLooksLikeGatewaySk !== false ? 'ok' : 'bad'}>
+                    <li className={voiceProbe.apiKeyConfigured ? 'ok' : 'bad'}>
                       <b>语音鉴权</b>
                       <span className="co-llm-probe-host">
                         {voiceProbe.apiKeySource === 'voice'
@@ -2767,9 +2767,7 @@ export default function CrawlOverview({ embedded = false }: { embedded?: boolean
                       <em>
                         {!voiceProbe.apiKeyConfigured
                           ? '未配置（语音不可用）'
-                          : `${voiceProbe.apiKeyLooksLikeGatewaySk ? 'sk- 形态' : '非 sk- 形态'} · 长度 ${voiceProbe.apiKeyLength ?? 0}${
-                              voiceProbe.apiKeyLooksLikeGatewaySk ? '' : '（401 时优先换 Dashboard 的 sk-）'
-                            }`}
+                          : `已配置 · 长度 ${voiceProbe.apiKeyLength ?? 0}`}
                       </em>
                     </li>
                     <li className={voiceProbe.asr.ok ? 'ok' : 'bad'}>
