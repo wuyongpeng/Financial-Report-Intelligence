@@ -108,10 +108,37 @@ export type VoiceWsConnector = (opts: {
   url: string;
   apiKey: string;
   timeoutMs: number;
+  kind?: VoiceEndpointKind;
 }) => Promise<void>;
 
+const OFFICIAL_DOUBAO_ASR_RESOURCE_ID = 'volc.seedasr.sauc.duration';
+const OFFICIAL_DOUBAO_TTS_RESOURCE_ID = 'seed-tts-2.0';
+
+/** Official Doubao speech rejects a handshake that has a key but no resource id. */
+export function isOfficialDoubaoSpeechUrl(rawUrl: string): boolean {
+  try {
+    return new URL(rawUrl).hostname.replace(/\.$/, '').toLowerCase() === 'openspeech.bytedance.com';
+  } catch {
+    return false;
+  }
+}
+
+export function voiceProbeHeaders(
+  kind: VoiceEndpointKind,
+  url: string,
+  apiKey: string,
+): Record<string, string> {
+  const headers: Record<string, string> = { 'X-Api-Key': apiKey };
+  if (isOfficialDoubaoSpeechUrl(url)) {
+    headers['X-Api-Resource-Id'] = kind === 'tts'
+      ? OFFICIAL_DOUBAO_TTS_RESOURCE_ID
+      : OFFICIAL_DOUBAO_ASR_RESOURCE_ID;
+  }
+  return headers;
+}
+
 /** Real short-lived WS open+close against the upstream gateway. */
-export const connectVoiceUpstream: VoiceWsConnector = ({ url, apiKey, timeoutMs }) =>
+export const connectVoiceUpstream: VoiceWsConnector = ({ url, apiKey, timeoutMs, kind = 'asr' }) =>
   new Promise((resolve, reject) => {
     let settled = false;
     let socket: WebSocket | null = null;
@@ -128,7 +155,7 @@ export const connectVoiceUpstream: VoiceWsConnector = ({ url, apiKey, timeoutMs 
 
     try {
       socket = new WebSocket(url, {
-        headers: { 'X-Api-Key': apiKey },
+        headers: voiceProbeHeaders(kind, url, apiKey),
         handshakeTimeout: timeoutMs,
       });
     } catch (err) {
@@ -163,7 +190,7 @@ export async function probeVoiceEndpoint(opts: {
   }
 
   try {
-    await connect({ url: opts.url, apiKey: opts.apiKey, timeoutMs });
+    await connect({ url: opts.url, apiKey: opts.apiKey, timeoutMs, kind: opts.kind });
     return { ok: true, ms: Date.now() - started, host };
   } catch (err) {
     return {

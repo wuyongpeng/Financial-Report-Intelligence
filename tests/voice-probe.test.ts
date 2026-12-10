@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  voiceProbeHeaders,
   formatVoiceProbeError,
   probeVoiceEndpoint,
   probeVoiceGateways,
@@ -128,4 +129,27 @@ test('probeVoiceGateways does not use LLM_API_KEY when VOICE_API_KEY is empty', 
   assert.match(report.asr.error ?? '', /VOICE_API_KEY 未配置/);
   assert.equal(called, 0);
   assert.equal(JSON.stringify(report).includes(secret), false);
+});
+
+test('official Doubao probe sends the matching resource id', () => {
+  const asr = voiceProbeHeaders(
+    'asr',
+    'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel',
+    'voice-key',
+  );
+  const tts = voiceProbeHeaders(
+    'tts',
+    'wss://openspeech.bytedance.com/api/v3/tts/bidirection',
+    'voice-key',
+  );
+  assert.equal(asr['X-Api-Key'], 'voice-key');
+  assert.equal(asr['X-Api-Resource-Id'], 'volc.seedasr.sauc.duration');
+  assert.equal(tts['X-Api-Key'], 'voice-key');
+  assert.equal(tts['X-Api-Resource-Id'], 'seed-tts-2.0');
+});
+
+test('non-official voice probe does not send a resource id', () => {
+  const headers = voiceProbeHeaders('asr', 'wss://asr.example/ws', 'voice-key');
+  assert.equal(headers['X-Api-Key'], 'voice-key');
+  assert.equal('X-Api-Resource-Id' in headers, false);
 });
