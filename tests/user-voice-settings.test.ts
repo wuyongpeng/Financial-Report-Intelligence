@@ -52,9 +52,10 @@ test('resolveVoiceUpstream keeps system env upstreams when the user saved nothin
   assert.equal(tts.key, 'system-voice-key');
 });
 
-test('resolveVoiceUpstream falls back to LLM_API_KEY when VOICE_API_KEY is empty', () => {
+test('resolveVoiceUpstream does not fall back to LLM_API_KEY when VOICE_API_KEY is empty', () => {
   const asr = resolveVoiceUpstream('asr', null, { ...env, VOICE_API_KEY: '' });
-  assert.equal(asr.key, 'system-llm-key');
+  assert.equal(asr.ok, false);
+  assert.match(asr.message ?? '', /VOICE_API_KEY 未配置/);
 });
 
 test('resolveVoiceUpstream applies a saved model name as model_id on the system URL', () => {

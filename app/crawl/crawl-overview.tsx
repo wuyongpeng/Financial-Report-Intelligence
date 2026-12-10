@@ -2762,9 +2762,7 @@ export default function CrawlOverview({ embedded = false }: { embedded?: boolean
                       <span className="co-llm-probe-host">
                         {voiceProbe.apiKeySource === 'voice'
                           ? 'VOICE_API_KEY'
-                          : voiceProbe.apiKeySource === 'llm'
-                            ? 'LLM_API_KEY（回退）'
-                            : '未配置'}
+                          : '未配置'}
                       </span>
                       <em>
                         {!voiceProbe.apiKeyConfigured

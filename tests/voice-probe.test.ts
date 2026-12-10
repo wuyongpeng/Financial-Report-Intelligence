@@ -35,18 +35,18 @@ test('voiceWsHost extracts host only', () => {
   assert.equal(voiceWsHost('not a url'), 'invalid-url');
 });
 
-test('resolveVoiceApiKey prefers VOICE_API_KEY over LLM_API_KEY', () => {
+test('resolveVoiceApiKey uses VOICE_API_KEY only', () => {
   assert.deepEqual(resolveVoiceApiKey({}), { apiKey: '', apiKeySource: 'none' });
   assert.deepEqual(
     resolveVoiceApiKey({ LLM_API_KEY: '  llm-only  ' }),
-    { apiKey: 'llm-only', apiKeySource: 'llm' },
+    { apiKey: '', apiKeySource: 'none' },
   );
   assert.deepEqual(
     resolveVoiceApiKey({ VOICE_API_KEY: ' sk-voice ', LLM_API_KEY: 'llm-only' }),
     { apiKey: 'sk-voice', apiKeySource: 'voice' },
   );
   assert.equal(voiceApiKeyConfigured({ LLM_API_KEY: '' }), false);
-  assert.equal(voiceApiKeyConfigured({ LLM_API_KEY: '  sk-test  ' }), true);
+  assert.equal(voiceApiKeyConfigured({ LLM_API_KEY: '  sk-test  ' }), false);
   assert.equal(voiceApiKeyConfigured({ VOICE_API_KEY: 'sk-v' }), true);
   assert.equal(voiceApiKeyLooksLikeGatewaySk('sk-abc'), true);
   assert.equal(voiceApiKeyLooksLikeGatewaySk('Bearer xyz'), false);
@@ -75,7 +75,7 @@ test('probeVoiceEndpoint reports missing key without connecting', async () => {
   });
   assert.equal(result.ok, false);
   assert.equal(result.host, 'asr.example');
-  assert.match(result.error ?? '', /VOICE_API_KEY|LLM_API_KEY/);
+  assert.match(result.error ?? '', /VOICE_API_KEY/);
   assert.equal(called, 0);
 });
 
@@ -111,19 +111,21 @@ test('probeVoiceGateways prefers VOICE_API_KEY and reports safe key shape', asyn
   assert.equal(dumped.includes(llmSecret), false);
 });
 
-test('probeVoiceGateways falls back to LLM_API_KEY when VOICE_API_KEY empty', async () => {
+test('probeVoiceGateways does not use LLM_API_KEY when VOICE_API_KEY is empty', async () => {
   const secret = 'not-sk-llm-key';
+  let called = 0;
   const report = await probeVoiceGateways({
     env: {
       LLM_API_KEY: secret,
       VOICE_ASR_WS_URL: 'wss://asr.example/a',
       VOICE_TTS_WS_URL: 'wss://tts.example/t',
     },
-    connect: async () => {},
+    connect: async () => { called += 1; },
   });
-  assert.equal(report.apiKeySource, 'llm');
-  assert.equal(report.apiKeyLooksLikeGatewaySk, false);
-  assert.equal(report.apiKeyLength, secret.length);
-  assert.equal(report.ok, true);
+  assert.equal(report.apiKeySource, 'none');
+  assert.equal(report.apiKeyConfigured, false);
+  assert.equal(report.ok, false);
+  assert.match(report.asr.error ?? '', /VOICE_API_KEY 未配置/);
+  assert.equal(called, 0);
   assert.equal(JSON.stringify(report).includes(secret), false);
 });

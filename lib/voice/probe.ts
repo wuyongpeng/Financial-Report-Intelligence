@@ -51,15 +51,13 @@ export function resolveVoiceTtsUrl(env: EnvLike = process.env): string {
   return (env.VOICE_TTS_WS_URL ?? '').trim() || DEFAULT_VOICE_TTS_WS_URL;
 }
 
-/** Prefer VOICE_API_KEY; fall back to LLM_API_KEY. Never return secrets to clients. */
+/** Voice uses VOICE_API_KEY only. Never return secrets to clients. */
 export function resolveVoiceApiKey(env: EnvLike = process.env): {
   apiKey: string;
   apiKeySource: VoiceApiKeySource;
 } {
   const voice = (env.VOICE_API_KEY ?? '').trim();
   if (voice) return { apiKey: voice, apiKeySource: 'voice' };
-  const llm = (env.LLM_API_KEY ?? '').trim();
-  if (llm) return { apiKey: llm, apiKeySource: 'llm' };
   return { apiKey: '', apiKeySource: 'none' };
 }
 
@@ -89,7 +87,7 @@ export function formatVoiceProbeError(err: unknown): string {
     .slice(0, 200);
 
   if (/Unexpected server response:\s*401/i.test(scrubbed)) {
-    return '鉴权失败（401，检查 VOICE_API_KEY 或 LLM_API_KEY）';
+    return '鉴权失败（401，检查 VOICE_API_KEY）';
   }
   if (/Unexpected server response:\s*403/i.test(scrubbed)) return '拒绝访问（403）';
   if (/Unexpected server response:\s*404/i.test(scrubbed)) return '上游路径不存在（404）';
@@ -161,7 +159,7 @@ export async function probeVoiceEndpoint(opts: {
     return { ok: false, ms: 0, host, error: '语音上游 URL 无效' };
   }
   if (!opts.apiKey.trim()) {
-    return { ok: false, ms: 0, host, error: 'VOICE_API_KEY / LLM_API_KEY 未配置' };
+    return { ok: false, ms: 0, host, error: 'VOICE_API_KEY 未配置' };
   }
 
   try {
