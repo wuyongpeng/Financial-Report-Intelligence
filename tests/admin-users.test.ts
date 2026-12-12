@@ -26,6 +26,8 @@ function user(partial: Partial<AdminUserRecord> & Pick<AdminUserRecord, 'id' | '
   return {
     createdAt: '2026-01-01T00:00:00.000Z',
     creditSpent: 0,
+    callsToday: 0,
+    callsTotal: 0,
     dailyCredit: 100,
     unlimited: false,
     unlimitedSource: null,
@@ -41,14 +43,15 @@ test('ops nav puts 账号管理 first in 用户运营 and the page uses shared c
   assert.match(userGroup, /href: '\/admin\/users', label: '账号管理'/);
   assert.ok(userGroup.indexOf("/admin/users") < userGroup.indexOf("/admin/audit"));
   assert.ok(userGroup.indexOf("/admin/audit") < userGroup.indexOf("/admin/survey"));
-  // 模型管理 sits between 数据管理 and 用户运营 and embeds the gateway console.
+  // 模型管理 sits between 数据管理 and 用户运营 and reads the gateway from Eva's backend.
   assert.ok(shell.indexOf("id: 'data'") < shell.indexOf("id: 'models'"));
   assert.ok(shell.indexOf("id: 'models'") < shell.indexOf("id: 'user'"));
-  assert.match(shell, /href: '\/admin\/models', label: '模型网关'/);
+  assert.match(shell, /href: '\/admin\/models', label: '模型'/);
   const modelsClient = await source('app/admin/models/models-admin-client.tsx');
-  assert.match(modelsClient, /activeHref="\/admin\/models"/);
-  assert.match(modelsClient, /<iframe src=\{consoleUrl\}/);
-  assert.match(await source('app/admin/models/page.tsx'), /AI_GATEWAY_CONSOLE_URL/);
+  assert.match(modelsClient, /AdminHeader title="模型管理"/);
+  assert.doesNotMatch(modelsClient, /<iframe/);
+  assert.match(modelsClient, /每千 token 的元数/);
+  assert.match(await source('app/api/admin/models/route.ts'), /requireAdmin/);
   const page = await source('app/admin/users/page.tsx');
   const client = await source('app/admin/users/users-admin-client.tsx');
   assert.match(page, /UsersAdminClient/);
@@ -122,7 +125,7 @@ test('daily credit parsing accepts whole credits from 0 and unlimited source tre
   assert.equal(canClearDbUnlimited('env'), false);
   assert.equal(canClearDbUnlimited('db'), true);
   assert.equal(canClearDbUnlimited('both'), true);
-  assert.equal(DEFAULT_USER_DAILY_CREDIT, 20);
+  assert.equal(DEFAULT_USER_DAILY_CREDIT, 600);
 });
 
 test('temporary password generator uses a safe alphabet and does not log values', async () => {

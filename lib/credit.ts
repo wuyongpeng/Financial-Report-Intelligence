@@ -1,18 +1,20 @@
 import { parseModelUsage, type ModelUsage } from './model-usage';
 
 /** Daily credits for a new account when USER_DAILY_CREDIT is not set. */
-export const DEFAULT_DAILY_CREDIT = 20;
+export const DEFAULT_DAILY_CREDIT = 600;
+/** 1000 credits correspond to 1 yuan of upstream model cost. */
+export const CREDITS_PER_YUAN = 1000;
 
 export type CreditRate = {
-  /** Credits per 1,000 input tokens. */
+  /** Yuan per 1,000 input tokens. */
   input: number;
-  /** Credits per 1,000 output tokens. */
+  /** Yuan per 1,000 output tokens. */
   output: number;
 };
 
-/** Used for models without an entry in LLM_CREDIT_RATES.
- *  A typical ask (10k input + 500 output tokens) costs about 1 credit. */
-const FALLBACK_RATE: CreditRate = { input: 0.08, output: 0.4 };
+/** Used for models that have no price in the admin page 模型管理 or in LLM_CREDIT_RATES.
+ *  At these prices a typical ask (10k input + 500 output tokens) costs 6 credits. */
+const FALLBACK_RATE: CreditRate = { input: 0.0005, output: 0.002 };
 
 export type CreditMeter = {
   /** Record the credits a finished model response consumed. Never throws. */
@@ -31,8 +33,8 @@ export function defaultDailyCredit(env: Record<string, string | undefined> = pro
 }
 
 /**
- * Parse LLM_CREDIT_RATES: {"default":{"input":0.08,"output":0.4},"model-name":{...}}.
- * Invalid entries are ignored.
+ * Parse LLM_CREDIT_RATES: {"default":{"input":0.0005,"output":0.002},"model-name":{...}},
+ * with prices in yuan per 1,000 tokens. Invalid entries are ignored.
  */
 export function parseCreditRates(raw: string | undefined = process.env.LLM_CREDIT_RATES): Record<string, CreditRate> {
   const text = raw?.trim();
@@ -71,8 +73,8 @@ export function creditCost(
   const promptTokens = usage.promptTokens ?? Math.max(total - (usage.completionTokens ?? 0), 0);
   const completionTokens = usage.completionTokens ?? Math.max(total - promptTokens, 0);
   const rate = creditRateFor(model, rates);
-  const cost = (promptTokens * rate.input + completionTokens * rate.output) / 1000;
-  return Math.round(cost * 10_000) / 10_000;
+  const yuan = (promptTokens * rate.input + completionTokens * rate.output) / 1000;
+  return Math.round(yuan * CREDITS_PER_YUAN * 10_000) / 10_000;
 }
 
 /** Read the usage object from a JSON response or from the last SSE event that carries one. */

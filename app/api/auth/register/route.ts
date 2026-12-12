@@ -1,6 +1,6 @@
 import { appCookieHeader, createAppCookie } from '@/lib/auth';
 import { apiError, ApiError, readObject } from '@/lib/api';
-import { registerAccount } from '@/lib/app-account';
+import { registerAccount, recordAuthEvent } from '@/lib/app-account';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +11,7 @@ export async function POST(request: Request) {
     const password = typeof body.password === 'string' ? body.password : '';
     const confirmPassword = typeof body.confirmPassword === 'string' ? body.confirmPassword : '';
     const created = await registerAccount(username, password, confirmPassword);
+    await recordAuthEvent(created, 'register', true);
     try {
       return Response.json(
         { ok: true, message: '注册成功', username: created },

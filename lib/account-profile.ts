@@ -27,6 +27,7 @@ export async function deleteRegisteredAccount(request: Request, password: string
   }
   await getDb()`DELETE FROM credit_counters WHERE subject_key LIKE 'user-credit:' || ${userKey} || ':%'`;
   await getDb()`DELETE FROM ask_counters WHERE subject_key=${`user:${userKey}`} OR subject_key LIKE 'user-system:' || ${userKey} || ':%'`;
+  await getDb()`DELETE FROM github_identities WHERE username_key=${userKey}`;
   await getDb()`DELETE FROM app_users WHERE username_key=${userKey}`;
   return { ok: true as const };
 }

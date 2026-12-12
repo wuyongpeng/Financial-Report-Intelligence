@@ -150,7 +150,11 @@ type HistoryItem = {
   period: string | null;
 };
 
-export function AccountWorkspace({ panel, onClose }: { panel: 'history' | 'delete' | 'password'; onClose: () => void }) {
+type UsageRow = { day: string; credits: number };
+type UsageCall = { model: string; promptTokens: number; completionTokens: number; credits: number; createdAt: string };
+type Usage = { days: UsageRow[]; recent: UsageCall[] };
+
+export function AccountWorkspace({ panel, onClose }: { panel: 'history' | 'delete' | 'password' | 'usage'; onClose: () => void }) {
   const router = useRouter();
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(panel === 'history');
@@ -161,6 +165,7 @@ export function AccountWorkspace({ panel, onClose }: { panel: 'history' | 'delet
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [usage, setUsage] = useState<Usage | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -183,6 +188,26 @@ export function AccountWorkspace({ panel, onClose }: { panel: 'history' | 'delet
         }
       })();
     }
+    return () => { active = false; };
+  }, [panel]);
+
+  useEffect(() => {
+    if (panel !== 'usage') return;
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch('/api/me/usage', { cache: 'no-store', credentials: 'same-origin' });
+        const payload = await response.json().catch(() => ({})) as Usage & { error?: string };
+        if (!active) return;
+        if (!response.ok) {
+          setError(payload.error || '用量暂时无法读取');
+          return;
+        }
+        setUsage(payload);
+      } catch {
+        if (active) setError('用量暂时无法读取');
+      }
+    })();
     return () => { active = false; };
   }, [panel]);
 
@@ -237,7 +262,7 @@ export function AccountWorkspace({ panel, onClose }: { panel: 'history' | 'delet
     }
   }
 
-  const title = panel === 'history' ? '对话历史' : panel === 'password' ? '修改密码' : '注销账号';
+  const title = panel === 'history' ? '对话历史' : panel === 'usage' ? '我的用量' : panel === 'password' ? '修改密码' : '注销账号';
 
   return (
     <div className="acc-backdrop" onClick={() => { if (!pending) onClose(); }}>
@@ -294,6 +319,45 @@ export function AccountWorkspace({ panel, onClose }: { panel: 'history' | 'delet
             <div className="acc-dialog-actions">
               <button type="button" className="acc-btn-ghost" disabled={pending} onClick={onClose}>关闭</button>
               <button type="button" className="acc-btn-primary" disabled={pending || !currentPassword || !newPassword || !confirmPassword} onClick={() => void changePassword()}>{pending ? '提交中…' : '更新密码'}</button>
+            </div>
+          </>
+        ) : null}
+        {panel === 'usage' ? (
+          <>
+            <p>每天扣除了多少积分。积分当天有效，按模型的实际用量扣除。</p>
+            {error ? <p className="acc-error">{error}</p> : null}
+            {!error && usage ? (
+              <>
+                <ul className="acc-history">
+                  {[...usage.days].reverse().map((row) => (
+                    <li key={row.day}>
+                      <button type="button" className="acc-history-item">
+                        <strong>{row.day}</strong>
+                        <span>已用 {Math.round(row.credits * 10) / 10} 积分</span>
+                      </button>
+                    </li>
+                  ))}
+                  {usage.days.length === 0 ? <li><span>还没有使用记录。</span></li> : null}
+                </ul>
+                <p style={{ margin: '12px 0 4px' }}>最近的调用</p>
+                <ul className="acc-history">
+                  {usage.recent.map((call, index) => (
+                    <li key={`${call.createdAt}-${index}`}>
+                      <button type="button" className="acc-history-item">
+                        <strong>{call.model}</strong>
+                        <span>
+                          输入 {call.promptTokens} · 输出 {call.completionTokens} · {Math.round(call.credits * 10) / 10} 积分 ·{' '}
+                          {new Date(call.createdAt).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {usage.recent.length === 0 ? <li><span>还没有调用记录。</span></li> : null}
+                </ul>
+              </>
+            ) : null}
+            <div className="acc-dialog-actions">
+              <button type="button" className="acc-btn-ghost" onClick={onClose}>关闭</button>
             </div>
           </>
         ) : null}
@@ -396,6 +460,9 @@ function AccountDialogs({ account }: { account: AccountView }) {
                 </>
               )}
             </div>
+            {account.githubLogin ? (
+              <button type="button" className="acc-switch is-link" onClick={() => { window.location.href = '/api/auth/github/start'; }}>使用 GitHub 登录</button>
+            ) : null}
             {account.dialog === 'login' ? (
               <button type="button" className="acc-switch is-link" disabled={pending} onClick={() => openAccountDialog('register')}>没有账号？去注册</button>
             ) : account.dialog === 'register' ? (

@@ -7,6 +7,8 @@ export type AccountView = {
   role: 'guest' | 'user';
   username: string | null;
   quota: QuotaState | null;
+  /** Whether the login dialog offers GitHub. */
+  githubLogin: boolean;
   dialog: AccountDialog;
   error: string;
 };
@@ -20,6 +22,7 @@ let view: AccountView = {
   role: 'guest',
   username: null,
   quota: null,
+  githubLogin: false,
   dialog: null,
   error: '',
 };
@@ -65,7 +68,7 @@ export function applyQuota(quota: QuotaState | null | undefined) {
 export async function refreshAccount() {
   try {
     const response = await fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store' });
-    const body = await response.json().catch(() => ({})) as { role?: string; username?: string | null; quota?: QuotaState };
+    const body = await response.json().catch(() => ({})) as { role?: string; username?: string | null; quota?: QuotaState; githubLogin?: boolean };
     if (!response.ok) {
       setView({ ready: true });
       return view;
@@ -76,6 +79,7 @@ export async function refreshAccount() {
       role,
       username: typeof body.username === 'string' ? body.username : null,
       quota: body.quota ?? null,
+      githubLogin: body.githubLogin === true,
     });
     applyQuota(body.quota);
     return view;

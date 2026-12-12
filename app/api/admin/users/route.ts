@@ -20,6 +20,8 @@ type UserRow = {
   unlimited: boolean;
   disabled_at: string | Date | null;
   credit_spent: number | null;
+  calls_today: number | null;
+  calls_total: number | null;
   last_ask_at: string | Date | null;
 };
 
@@ -39,6 +41,8 @@ function mapUser(row: UserRow): AdminUserRecord {
     username: row.username,
     createdAt: iso(row.created_at) ?? '',
     creditSpent: Number(row.credit_spent ?? 0),
+    callsToday: Number(row.calls_today ?? 0),
+    callsTotal: Number(row.calls_total ?? 0),
     dailyCredit: Number(row.daily_credit),
     unlimited: accountIsUnlimited(envUnlimited, dbUnlimited),
     unlimitedSource: source,
@@ -53,6 +57,7 @@ export async function GET(request: Request) {
   try {
     await ensureBackendSchema();
     const db = getDb();
+    const today = new Date(`${shanghaiDate()}T00:00:00+08:00`);
     const rows = await db<UserRow[]>`
       SELECT
         u.id,
@@ -62,7 +67,9 @@ export async function GET(request: Request) {
         u.unlimited,
         u.disabled_at,
         COALESCE(cc.spent, 0) AS credit_spent,
-        cc.updated_at AS last_ask_at
+        cc.updated_at AS last_ask_at,
+        (SELECT COUNT(*)::int FROM ai_call_logs l WHERE l.username_key = u.username_key AND l.created_at >= ${today}) AS calls_today,
+        (SELECT COUNT(*)::int FROM ai_call_logs l WHERE l.username_key = u.username_key) AS calls_total
       FROM app_users u
       LEFT JOIN credit_counters cc
         ON cc.subject_key = 'user-credit:' || u.username_key || ':' || ${shanghaiDate()}

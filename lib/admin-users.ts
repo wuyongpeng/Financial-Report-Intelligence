@@ -11,6 +11,9 @@ export type AdminUserRecord = {
   createdAt: string;
   /** Credits used today (Asia/Shanghai day). */
   creditSpent: number;
+  /** Model calls today and since the account was created. */
+  callsToday: number;
+  callsTotal: number;
   /** Credits granted per day. */
   dailyCredit: number;
   unlimited: boolean;

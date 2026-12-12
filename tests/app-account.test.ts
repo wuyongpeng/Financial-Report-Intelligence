@@ -16,7 +16,7 @@ import {
 } from '../lib/app-account';
 
 test('guest cannot use AI; a new account gets 20 credits a day', () => {
-  assert.equal(DEFAULT_USER_DAILY_CREDIT, 20);
+  assert.equal(DEFAULT_USER_DAILY_CREDIT, 600);
   assert.equal(SUGGEST_REGISTER_AFTER, 3);
   assert.equal(shouldSuggestRegister('guest', 3), false);
   assert.equal(shouldSuggestRegister('guest', 4), true);

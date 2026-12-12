@@ -10,6 +10,8 @@ export type LlmProvider = {
   protocol?: LlmApiProtocol;
   /** Set for a logged-in user on the system model. Charges each response for its tokens. */
   meter?: CreditMeter;
+  /** Eva account the call is made for. Sent to the model gateway for per-user rate limiting. */
+  evaUser?: string;
 };
 
 function normalizeBaseUrl(url: string) {

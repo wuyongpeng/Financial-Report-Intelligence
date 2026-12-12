@@ -51,6 +51,6 @@ test('follow-up and home prompt generation skip the credit check and are still c
   }
   const assistant = readFileSync('app/api/assistant/turn/route.ts', 'utf8');
   assert.match(assistant, /authorizeProductAsk\(request\)/);
-  assert.match(readFileSync('lib/app-account.ts', 'utf8'), /meteredSystemProviders\(creditMeterFor\(key\)\)/);
+  assert.match(readFileSync('lib/app-account.ts', 'utf8'), /meteredSystemProviders\(creditMeterFor\(key, username\), username\)/);
   assert.match(assistant, /result\.kind === 'conversation'/);
 });

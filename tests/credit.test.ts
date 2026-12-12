@@ -12,22 +12,23 @@ import {
 import { fetchChatCompletions } from '../lib/llm-gate';
 
 const RATES: Record<string, CreditRate> = {
-  default: { input: 0.08, output: 0.4 },
-  fast: { input: 0.02, output: 0.1 },
+  default: { input: 0.0008, output: 0.004 },
+  fast: { input: 0.0002, output: 0.001 },
 };
 
-test('credit cost multiplies input and output tokens by the rate of the model that answered', () => {
+test('credit cost multiplies input and output tokens by the price of the model that answered', () => {
+  // Prices are yuan per 1,000 tokens and 1000 credits are 1 yuan, so credits are tokens times price.
   const usage = { promptTokens: 10_000, completionTokens: 500, totalTokens: 10_500 };
-  assert.equal(creditCost(usage, 'fast', RATES), 0.25);
-  assert.equal(creditCost(usage, 'unlisted-model', RATES), 1);
-  // No configuration at all still yields the fallback rate.
-  assert.equal(creditCost(usage, 'unlisted-model', {}), 1);
-  assert.equal(creditCost(usage, 'unlisted-model', { default: RATES.fast }), 0.25);
+  assert.equal(creditCost(usage, 'fast', RATES), 2.5);
+  assert.equal(creditCost(usage, 'unlisted-model', RATES), 10);
+  // No configuration at all still yields the fallback price.
+  assert.equal(creditCost(usage, 'unlisted-model', {}), 6);
+  assert.equal(creditCost(usage, 'unlisted-model', { default: RATES.fast }), 2.5);
 });
 
 test('credit cost falls back to the total when a token count is missing', () => {
-  assert.equal(creditCost({ promptTokens: null, completionTokens: 500, totalTokens: 10_500 }, 'm', RATES), 1);
-  assert.equal(creditCost({ promptTokens: 1_000, completionTokens: null, totalTokens: null }, 'm', RATES), 0.08);
+  assert.equal(creditCost({ promptTokens: null, completionTokens: 500, totalTokens: 10_500 }, 'm', RATES), 10);
+  assert.equal(creditCost({ promptTokens: 1_000, completionTokens: null, totalTokens: null }, 'm', RATES), 0.8);
 });
 
 test('credit rates are read from LLM_CREDIT_RATES and invalid entries are dropped', () => {
@@ -47,11 +48,11 @@ test('credit rates are read from LLM_CREDIT_RATES and invalid entries are droppe
 });
 
 test('the daily grant comes from USER_DAILY_CREDIT and falls back to 20', () => {
-  assert.equal(defaultDailyCredit({}), 20);
+  assert.equal(defaultDailyCredit({}), 600);
   assert.equal(defaultDailyCredit({ USER_DAILY_CREDIT: '50' }), 50);
   assert.equal(defaultDailyCredit({ USER_DAILY_CREDIT: '0' }), 0);
-  assert.equal(defaultDailyCredit({ USER_DAILY_CREDIT: '-5' }), 20);
-  assert.equal(defaultDailyCredit({ USER_DAILY_CREDIT: '2.5' }), 20);
+  assert.equal(defaultDailyCredit({ USER_DAILY_CREDIT: '-5' }), 600);
+  assert.equal(defaultDailyCredit({ USER_DAILY_CREDIT: '2.5' }), 600);
 });
 
 test('usage is read from a JSON response or from the last SSE event that has one', () => {
@@ -83,8 +84,10 @@ test('a metered streaming request asks for usage and charges once the body has b
   const originalFetch = globalThis.fetch;
   const charged: Array<{ usage: unknown; model: string }> = [];
   let sentBody: Record<string, unknown> = {};
+  let sentHeaders = new Headers();
   globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    sentHeaders = new Headers(init?.headers);
     return new Response([
       'data: {"choices":[{"delta":{"content":"hi"},"finish_reason":"stop"}]}',
       '',
@@ -98,12 +101,14 @@ test('a metered streaming request asks for usage and charges once the body has b
   try {
     const response = await fetchChatCompletions(
       { stream: true, messages: [] },
-      { providers: [{ id: 'gw', baseUrl: 'http://gw.invalid/v1', model: 'model-a', meter: { charge: (usage, model) => { charged.push({ usage, model }); } } }] },
+      { providers: [{ id: 'gw', baseUrl: 'http://gw.invalid/v1', model: 'model-a', evaUser: 'alice', meter: { charge: (usage, model) => { charged.push({ usage, model }); } } }] },
     );
     const text = await response.text();
     assert.match(text, /"delta":\{"content":"hi"\}/);
     assert.match(text, /\[DONE\]/);
     assert.deepEqual(sentBody.stream_options, { include_usage: true });
+    // The gateway limits each Eva user, so it has to know who is asking.
+    assert.equal(sentHeaders.get('x-eva-user'), 'alice');
     assert.equal(charged.length, 1);
     assert.equal(charged[0].model, 'model-a');
     assert.deepEqual(charged[0].usage, { promptTokens: 1000, completionTokens: 100, totalTokens: 1100 });

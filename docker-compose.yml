@@ -9,8 +9,8 @@ services:
       REPORTS_DIR: /data/reports
       RUNTIME_DIR: /app/.data
       LLM_MODELS: ${LLM_MODELS:-thudm/glm-5.2,minimax/MiniMax-M2.7-highspeed,thudm/glm-5.1}
-      # Console address offered by the admin page 模型管理. Set AI_GATEWAY_CONSOLE_URL in .env to override.
-      AI_GATEWAY_CONSOLE_URL: ${AI_GATEWAY_CONSOLE_URL:-http://127.0.0.1:8888}
+      # Lets the admin page 模型管理 read the gateway's health and model list.
+      EVA_GATEWAY_KEY: ${EVA_GATEWAY_KEY:?set EVA_GATEWAY_KEY in .env}
       NODE_ENV: production
     volumes:
       - ${DATA_DIR:-./data}/reports:/data/reports
@@ -29,24 +29,24 @@ services:
       - ${DATA_DIR:-./data}/reports:/data/reports
       - ${DATA_DIR:-./data}/runtime:/app/.data
 
-  # Eva's private model gateway (new-api). It forwards model requests to the upstream
-  # vendors and records token usage. Login, credits and evidence stay in Eva.
-  # The console is published on AI_GATEWAY_PORT (8888) and protected by the gateway's own
-  # administrator login. Eva embeds it in the admin area under 模型管理.
-  # app does not wait for it: the site starts and answers with PDF evidence without a model.
+  # Eva's model gateway, built from ./ai-gateway (a trimmed new-api). It forwards chat
+  # requests to the upstream vendor and reports token usage. It has no console and no
+  # users of its own: only Eva's backend can call it, using EVA_GATEWAY_KEY.
+  # No port is published. app does not wait for it, so the site still starts without a model.
   ai-gateway:
-    image: ${AI_GATEWAY_IMAGE:-calciumion/new-api:latest}
+    build: ./ai-gateway
     restart: unless-stopped
     environment:
-      # Empty keeps the gateway's own database in DATA_DIR/ai-gateway.
-      SQL_DSN: ${AI_GATEWAY_SQL_DSN:-}
-      TZ: Asia/Shanghai
-    ports:
-      - "${AI_GATEWAY_PORT:-8888}:3000"
+      EVA_GATEWAY_KEY: ${EVA_GATEWAY_KEY:?set EVA_GATEWAY_KEY in .env}
+      EVA_GATEWAY_USER_RPM: ${EVA_GATEWAY_USER_RPM:-60}
+      # While its database has no channel yet, the first start creates one from these.
+      EVA_GATEWAY_UPSTREAM_URL: ${EVA_GATEWAY_UPSTREAM_URL:-}
+      EVA_GATEWAY_UPSTREAM_KEY: ${EVA_GATEWAY_UPSTREAM_KEY:-}
+      EVA_GATEWAY_UPSTREAM_MODELS: ${EVA_GATEWAY_UPSTREAM_MODELS:-}
     volumes:
       - ${DATA_DIR:-./data}/ai-gateway:/data
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://localhost:3000/api/status | grep -q success || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:3000/healthz | grep -q ok || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3

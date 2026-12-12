@@ -76,22 +76,26 @@ curl http://127.0.0.1/api/reports?limit=10
 
 ## 模型网关与积分
 
-compose 里的 `ai-gateway` 是 Eva 专用的模型网关（new-api）。它把模型请求转发给上游服务商并记录 token 用量，不对公网开放，也不给 Eva 用户单独建账号。登录、积分和证据链仍由 Eva 自己管理。
+compose 里的 `ai-gateway` 是 Eva 专用的大模型网关，源码在 `ai-gateway/` 目录，由裁剪后的 new-api 构建而成。它把对话请求转发给上游服务商并返回 token 用量。网关没有自己的网页后台，也没有用户、令牌和额度，只有 Eva 的后端能用内部密钥调用它，不对公网开放。登录、积分和证据链全部由 Eva 自己管理。
 
-首次使用时在网关控制台里完成三件事：创建管理员账号，添加上游渠道和密钥并配置模型单价，再创建一个供 Eva 使用的密钥。控制台发布在 8888 端口，地址是 `http://<虚机IP>:8888`，使用网关自己的管理员账号登录。`docker-compose.yml` 里 `AI_GATEWAY_CONSOLE_URL` 的默认值就是这个地址，控制台地址不同时在 `.env` 里覆盖它。
+首次使用前，在 `.env` 里设置这几项：
 
-管理端的「模型管理」页显示网关状态并提供控制台入口。Eva 通过 HTTPS 访问时，HTTP 的控制台只能在新窗口打开。想在页面内直接显示控制台，需要给它配一个 HTTPS 地址并写入 `AI_GATEWAY_CONSOLE_URL`。
+- `EVA_GATEWAY_KEY`：Eva 后端调用网关时使用的内部密钥，填一个足够长的随机值。
+- `EVA_GATEWAY_UPSTREAM_URL`、`EVA_GATEWAY_UPSTREAM_KEY`、`EVA_GATEWAY_UPSTREAM_MODELS`：上游模型服务的地址、密钥和模型列表。网关首次启动且还没有任何渠道时，会用它们创建第一个渠道。
 
-随后在 `.env` 里把模型请求指向网关：`LLM_BASE_URL=http://ai-gateway:3000/v1`，`LLM_API_KEY` 填网关签发的密钥，`LLM_MODELS` 列出网关开放的模型名。
+然后把 `.env` 里的模型请求指向网关：`LLM_BASE_URL=http://ai-gateway:3000/v1`，`LLM_API_KEY` 与 `EVA_GATEWAY_KEY` 相同，`LLM_MODELS` 列出上游提供的模型名。网关按 Eva 用户限制请求频率，默认每人每分钟 60 次，由 `EVA_GATEWAY_USER_RPM` 调整。
 
 模型用量按积分计算，界面上称为「今日积分」：
 
-- 每天发放，当天有效，按北京时间零点清零。新账号的发放额度由 `USER_DAILY_CREDIT` 决定。
-- 按实际用量扣除：输入 token 乘以该模型的输入单价，加上输出 token 乘以输出单价。单价在 `LLM_CREDIT_RATES` 里按模型配置，未列出的模型使用 `default`。
-- 用户自己配置的模型不扣积分。
-
-发给模型的内容里，用户自己写的部分（问题、历史对话、读者记忆）会先做 PII 脱敏，手机号、身份证号、银行卡号和邮箱替换为占位符。这一步在模型请求的统一出口完成，使用自己模型的用户同样生效。财报原文和结构化数据保持原样。
+- 1000 积分对应 1 元的上游模型费用。每个模型的输入和输出单价是每千 token 的元数，在管理端的「模型管理」里设置，也可以先用环境变量 `LLM_CREDIT_RATES` 配置。
+- 每天发放，当天有效，按北京时间零点清零。新账号每天 600 积分，由 `USER_DAILY_CREDIT` 决定。
+- 按实际用量扣除，用户自己配置的模型不扣积分。
 - 积分用完后提示明天恢复，或联系管理员。管理员在「账号管理」里调整某个用户的每日积分，也可以设为不限。不做充值。
+- 用户每天可以在设置里签到一次，额外获得当天有效的积分，默认 100，由 `CHECKIN_BONUS_CREDITS` 决定。
+
+管理端的「概览」页汇总今日调用、积分消耗、最近 7 天的趋势和最近的登录记录。登录、退出、注册和管理员登录都会被记录。设置 `APP_REGISTRATION_OPEN=false` 可以关闭新用户注册。
+
+要启用 GitHub 登录，先在 GitHub 上创建一个 OAuth 应用，回调地址填 `<Eva 地址>/api/auth/github/callback`，然后在 `.env` 里填写 `GITHUB_OAUTH_CLIENT_ID`、`GITHUB_OAUTH_CLIENT_PASSWORD` 和 `GITHUB_OAUTH_CALLBACK_URL`。已登录的用户通过 GitHub 登录一次，GitHub 账号就会绑定到当前的 Eva 账号。没有绑定过的 GitHub 用户在开放注册时会得到一个新账号，用户名取自 GitHub 的登录名。
 
 ## P0 验收
 

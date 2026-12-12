@@ -252,6 +252,45 @@ async function migrate() {
     `;
     await tx.unsafe(`ALTER TABLE app_users ALTER COLUMN daily_credit SET DEFAULT ${DEFAULT_DAILY_CREDIT}`);
     await tx`ALTER TABLE app_users ALTER COLUMN daily_credit SET NOT NULL`;
+    // Credits were re-based to 1000 credits per yuan. Accounts still on the old default
+    // of 20 move to the new daily grant once. Any other value was set by an admin.
+    await tx`UPDATE app_users SET daily_credit = ${DEFAULT_DAILY_CREDIT} WHERE daily_credit = 20`;
+    await tx`CREATE TABLE IF NOT EXISTS ai_model_prices (
+      model TEXT PRIMARY KEY,
+      input_price DOUBLE PRECISION NOT NULL,
+      output_price DOUBLE PRECISION NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await tx`CREATE TABLE IF NOT EXISTS ai_call_logs (
+      id BIGSERIAL PRIMARY KEY,
+      username_key TEXT NOT NULL,
+      model TEXT NOT NULL,
+      prompt_tokens INTEGER NOT NULL,
+      completion_tokens INTEGER NOT NULL,
+      credits DOUBLE PRECISION NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await tx`CREATE INDEX IF NOT EXISTS ai_call_logs_username_created_idx
+      ON ai_call_logs (username_key, created_at)`;
+    await tx`CREATE TABLE IF NOT EXISTS auth_events (
+      id BIGSERIAL PRIMARY KEY,
+      username_key TEXT NOT NULL,
+      event TEXT NOT NULL,
+      success BOOLEAN NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await tx`CREATE INDEX IF NOT EXISTS auth_events_created_idx ON auth_events (created_at)`;
+    // Extra credits granted for one day, today from the daily check-in.
+    await tx`CREATE TABLE IF NOT EXISTS credit_bonus (
+      subject_key TEXT PRIMARY KEY,
+      credits DOUBLE PRECISION NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await tx`CREATE TABLE IF NOT EXISTS github_identities (
+      github_id TEXT PRIMARY KEY,
+      username_key TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
     await tx`CREATE TABLE IF NOT EXISTS credit_counters (
       subject_key TEXT PRIMARY KEY,
       spent DOUBLE PRECISION NOT NULL DEFAULT 0,

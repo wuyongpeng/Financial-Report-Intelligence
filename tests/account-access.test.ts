@@ -130,7 +130,7 @@ test('logged-in avatar menu has icons and drops 服务条款 and 模型设置', 
   const meLlmModels = read('app/api/me/llm/models/route.ts');
   assert.match(meLlmModels, /请先登录/);
   assert.match(meLlmModels, /listRemoteLlmModels/);
-  assert.match(source, /panel: 'history' \| 'delete' \| 'password'/);
+  assert.match(source, /panel: 'history' \| 'delete' \| 'password' \| 'usage'/);
   assert.match(source, /htmlFor="acc-password-current"/);
   assert.match(source, /htmlFor="acc-password-new"/);
   assert.match(source, /htmlFor="acc-password-new-confirm"/);

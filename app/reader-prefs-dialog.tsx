@@ -54,7 +54,7 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
   const titleId = useId();
   const [tab, setTab] = useState<PrefsTab>('account');
   const [account, setAccount] = useState<AccountView>(() => getAccountView());
-  const [workspace, setWorkspace] = useState<'history' | 'delete' | 'password' | null>(null);
+  const [workspace, setWorkspace] = useState<'history' | 'delete' | 'password' | 'usage' | null>(null);
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => readReaderPrefs());
   const [memories, setMemories] = useState<MemoryRow[] | null>(null);
   const [memoryError, setMemoryError] = useState('');
@@ -87,6 +87,18 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
     openAccountDialog('login');
     onClose();
   }, [account.ready, account.role, onClose]);
+
+  async function checkIn() {
+    try {
+      const response = await fetch('/api/me/checkin', { method: 'POST', credentials: 'same-origin' });
+      const payload = await response.json().catch(() => ({})) as { claimed?: boolean; credits?: number; error?: string };
+      if (!response.ok) throw new Error(payload.error || '签到失败');
+      setNotice({ text: payload.claimed ? `签到成功，今日积分增加 ${payload.credits ?? 0}` : '今天已经签到过了', at: Date.now() });
+      await refreshAccount();
+    } catch (e) {
+      setNotice({ text: e instanceof Error ? e.message : '签到失败', at: Date.now() });
+    }
+  }
 
   useEffect(() => {
     if (tab !== 'cache') return;
@@ -206,6 +218,8 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
                   <div className="prefs-account-list">
                     <button type="button" onClick={() => setWorkspace('password')}>修改密码</button>
                     <button type="button" onClick={() => setWorkspace('history')}>对话历史</button>
+                    <button type="button" onClick={() => setWorkspace('usage')}>我的用量</button>
+                    <button type="button" onClick={() => void checkIn()}>签到领积分</button>
                     <button type="button" onClick={() => setWorkspace('delete')}>注销账号</button>
                   </div>
                 </>

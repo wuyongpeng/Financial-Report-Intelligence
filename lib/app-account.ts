@@ -10,13 +10,26 @@ import {
   isAdmin,
   validAppCredentials,
 } from '@/lib/auth';
-import { DEFAULT_DAILY_CREDIT, creditCost, defaultDailyCredit, type CreditMeter } from '@/lib/credit';
+import { DEFAULT_DAILY_CREDIT, creditCost, defaultDailyCredit, type CreditMeter, type CreditRate } from '@/lib/credit';
+import { githubOAuthConfigured } from '@/lib/github-oauth';
 import { parseLlmProviders, type LlmProvider } from '@/lib/llm-providers';
 import { getUserLlmPublic, loadUserLlmProvider } from '@/lib/user-llm';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number, options: { N: number; r: number; p: number }) => Promise<Buffer>;
 
 export const SUGGEST_REGISTER_AFTER = 3;
+export const REGISTRATION_CLOSED_MESSAGE = '当前未开放注册，请联系管理员。';
+
+/** Set APP_REGISTRATION_OPEN=false to stop new accounts from being created. */
+export function registrationOpen(env: Record<string, string | undefined> = process.env) {
+  return env.APP_REGISTRATION_OPEN !== 'false';
+}
+
+/** Credits the daily check-in adds to today's grant. */
+export function checkinBonusCredits(env: Record<string, string | undefined> = process.env) {
+  const raw = Number(env.CHECKIN_BONUS_CREDITS);
+  return Number.isFinite(raw) && raw >= 0 ? raw : 100;
+}
 /** Credits a new account receives each day (Asia/Shanghai day). */
 export const DEFAULT_USER_DAILY_CREDIT = DEFAULT_DAILY_CREDIT;
 
@@ -193,7 +206,9 @@ async function loadUserQuota(username: string) {
   if (account && isDisabledAccount(account.disabled_at)) throw new AccountDisabledError();
   const unlimited = isUnlimitedUsername(username) || Boolean(account?.unlimited);
   const granted = Number(account?.daily_credit ?? defaultDailyCredit());
-  return { dailyCredit: unlimited || !Number.isFinite(granted) ? null : Math.max(0, granted) };
+  if (unlimited || !Number.isFinite(granted)) return { dailyCredit: null };
+  const bonus = await readCreditBonus(creditBonusKey(username, shanghaiDate()));
+  return { dailyCredit: Math.max(0, granted) + bonus };
 }
 
 async function readCreditSpent(key: string) {
@@ -202,35 +217,121 @@ async function readCreditSpent(key: string) {
   return Number(rows[0]?.spent ?? 0);
 }
 
-/** Add what one model response consumed to the user's spend for the day. */
-async function chargeCredit(key: string, cost: number) {
-  if (!(cost > 0)) return;
+let priceCache: { at: number; rates: Record<string, CreditRate> } | null = null;
+const PRICE_CACHE_MS = 30_000;
+
+/** Model prices in yuan per 1,000 tokens. The admin page 模型管理 wins, then LLM_CREDIT_RATES. */
+export async function loadModelPrices() {
+  if (priceCache && Date.now() - priceCache.at < PRICE_CACHE_MS) return priceCache.rates;
   const db = getDb();
+  const rows = await db<Array<{ model: string; input_price: number | string; output_price: number | string }>>`
+    SELECT model, input_price, output_price FROM ai_model_prices
+  `;
+  const rates: Record<string, CreditRate> = {};
+  for (const row of rows) rates[row.model] = { input: Number(row.input_price), output: Number(row.output_price) };
+  priceCache = { at: Date.now(), rates };
+  return rates;
+}
+
+export function invalidateModelPrices() {
+  priceCache = null;
+}
+
+/** Add what one model response consumed to the user's spend for the day, and log the call. */
+async function chargeCredit(key: string, username: string, model: string, usage: Parameters<typeof creditCost>[0]) {
+  const cost = creditCost(usage, model, await loadModelPrices());
+  const db = getDb();
+  if (cost > 0) {
+    await db`
+      INSERT INTO credit_counters (subject_key, spent, updated_at)
+      VALUES (${key}, ${cost}, NOW())
+      ON CONFLICT (subject_key) DO UPDATE
+        SET spent = credit_counters.spent + ${cost}, updated_at = NOW()
+    `;
+  }
   await db`
-    INSERT INTO credit_counters (subject_key, spent, updated_at)
-    VALUES (${key}, ${cost}, NOW())
-    ON CONFLICT (subject_key) DO UPDATE
-      SET spent = credit_counters.spent + ${cost}, updated_at = NOW()
+    INSERT INTO ai_call_logs (username_key, model, prompt_tokens, completion_tokens, credits)
+    VALUES (${usernameKey(username)}, ${model}, ${usage.promptTokens ?? 0}, ${usage.completionTokens ?? 0}, ${cost})
   `;
 }
 
+/** Extra credits granted for one day, for example by the daily check-in. */
+async function readCreditBonus(key: string) {
+  const rows = await getDb()<Array<{ credits: number }>>`SELECT credits FROM credit_bonus WHERE subject_key = ${key} LIMIT 1`;
+  return Number(rows[0]?.credits ?? 0);
+}
+
+function creditBonusKey(username: string, day: string) {
+  return `user-credit-bonus:${usernameKey(username)}:${day}`;
+}
+
+/** Add today's check-in credits. A second check-in on the same day changes nothing. */
+export async function claimDailyCheckin(username: string) {
+  await ensureBackendSchema();
+  const credits = checkinBonusCredits();
+  const rows = await getDb()<Array<{ credits: number }>>`
+    INSERT INTO credit_bonus (subject_key, credits, updated_at)
+    VALUES (${creditBonusKey(username, shanghaiDate())}, ${credits}, NOW())
+    ON CONFLICT (subject_key) DO NOTHING
+    RETURNING credits
+  `;
+  return { claimed: rows.length > 0, credits };
+}
+
+/** First GitHub login without an Eva session: create an account named after the GitHub login. */
+export async function createGithubAccount(login: string) {
+  await ensureBackendSchema();
+  const base = login.replace(/[^A-Za-z0-9_]/g, '').slice(0, 24) || 'github';
+  const db = getDb();
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const name = attempt === 0 ? base : `${base}${attempt + 1}`;
+    if (name.length < 2) continue;
+    try {
+      // A random secret the account cannot type: it signs in through GitHub.
+      const passwordHash = await hashPassword(randomBytes(24).toString('hex'));
+      await db`
+        INSERT INTO app_users (id, username, username_key, password_hash, daily_credit)
+        VALUES (gen_random_uuid(), ${name}, ${usernameKey(name)}, ${passwordHash}, ${defaultDailyCredit()})
+      `;
+      return name;
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+    }
+  }
+  throw new ApiError(503, '暂时无法创建账号，请稍后再试');
+}
+
+export type AuthEvent = 'login' | 'register' | 'logout' | 'admin_login' | 'github_login';
+
+/** Keep a record of sign-in attempts. Never fails the request it belongs to. */
+export async function recordAuthEvent(username: string | null, event: AuthEvent, success: boolean) {
+  try {
+    await ensureBackendSchema();
+    await getDb()`
+      INSERT INTO auth_events (username_key, event, success)
+      VALUES (${usernameKey(username ?? 'unknown')}, ${event}, ${success})
+    `;
+  } catch (error) {
+    console.warn('[auth] sign-in event was not recorded', { event, message: String(error) });
+  }
+}
+
 /** Meter for a registered user on the system model. A failed write is logged and never breaks the reply. */
-function creditMeterFor(key: string): CreditMeter {
+function creditMeterFor(key: string, username: string): CreditMeter {
   return {
     charge: (usage, model) => {
-      const cost = creditCost(usage, model);
-      void chargeCredit(key, cost).catch((error) => {
-        console.warn('[credit] usage was not recorded', { model, cost, message: String(error) });
+      void chargeCredit(key, username, model, usage).catch((error) => {
+        console.warn('[credit] usage was not recorded', { model, message: String(error) });
       });
     },
   };
 }
 
 /** System providers that charge the user's credits for the tokens they actually use. */
-function meteredSystemProviders(meter: CreditMeter): LlmProvider[] | null {
+function meteredSystemProviders(meter: CreditMeter, username: string): LlmProvider[] | null {
   const providers = parseLlmProviders();
   if (!providers.length) return null;
-  return providers.map((provider) => ({ ...provider, meter }));
+  return providers.map((provider) => ({ ...provider, meter, evaUser: username }));
 }
 
 export async function peekAskQuota(request: Request): Promise<{ state: QuotaState; setCookie?: string }> {
@@ -399,12 +500,13 @@ export async function authorizeProductAsk(
   if (enforceLimit && exhausted) throw new QuotaError(quotaMessage('user'), state);
   return {
     state,
-    providers: exhausted ? null : meteredSystemProviders(creditMeterFor(key)),
+    providers: exhausted ? null : meteredSystemProviders(creditMeterFor(key, username), username),
     usingCustomLlm: false,
   };
 }
 
 export async function registerAccount(username: string, password: string, confirmPassword: string) {
+  if (!registrationOpen()) throw new ApiError(403, REGISTRATION_CLOSED_MESSAGE);
   const nameError = validateUsername(username);
   if (nameError) throw new ApiError(400, nameError);
   const passwordError = validatePassword(password);
@@ -473,6 +575,7 @@ export async function changeAccountPassword(request: Request, currentPassword: s
 
 export function sessionPayload(state: QuotaState) {
   return {
+    githubLogin: githubOAuthConfigured(),
     authenticated: state.role === 'user',
     role: state.role,
     username: state.username,

@@ -277,6 +277,7 @@ async function sendAttempts(
   const url = `${provider.baseUrl}/chat/completions`;
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (provider.apiKey) headers.authorization = `Bearer ${provider.apiKey}`;
+  if (provider.evaUser) headers['x-eva-user'] = provider.evaUser;
   const payload = JSON.stringify(payloadFor(provider, body, includeStreamUsage));
   const maxAttempts = Math.min(Math.max(options.maxAttempts ?? 5, 1), 5);
   let last: Response | undefined;

@@ -229,6 +229,8 @@ export function UsersAdminClient() {
               <th style={s.th}>用户名</th>
               <th style={s.th}>注册时间</th>
               <th style={s.th}>今日积分（剩余 / 每日）</th>
+              <th style={s.th}>今日调用</th>
+              <th style={s.th}>累计调用</th>
               <th style={s.th}>状态</th>
               <th style={s.th}>最近对话</th>
               <th style={s.th}>操作</th>
@@ -249,6 +251,8 @@ export function UsersAdminClient() {
                   <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{user.username}</td>
                   <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{user.createdAt ? fmtTime(user.createdAt) : '—'}</td>
                   <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{creditLabel(user)}</td>
+                  <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{user.callsToday}</td>
+                  <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{user.callsTotal}</td>
                   <td style={{ ...s.td, whiteSpace: 'nowrap', color: user.disabledAt ? '#6b7a8d' : '#3a4d66' }}>
                     {statusLabel(user.disabledAt)}
                   </td>
