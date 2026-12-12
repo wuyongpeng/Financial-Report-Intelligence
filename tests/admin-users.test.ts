@@ -41,6 +41,14 @@ test('ops nav puts 账号管理 first in 用户运营 and the page uses shared c
   assert.match(userGroup, /href: '\/admin\/users', label: '账号管理'/);
   assert.ok(userGroup.indexOf("/admin/users") < userGroup.indexOf("/admin/audit"));
   assert.ok(userGroup.indexOf("/admin/audit") < userGroup.indexOf("/admin/survey"));
+  // 模型管理 sits between 数据管理 and 用户运营 and embeds the gateway console.
+  assert.ok(shell.indexOf("id: 'data'") < shell.indexOf("id: 'models'"));
+  assert.ok(shell.indexOf("id: 'models'") < shell.indexOf("id: 'user'"));
+  assert.match(shell, /href: '\/admin\/models', label: '模型网关'/);
+  const modelsClient = await source('app/admin/models/models-admin-client.tsx');
+  assert.match(modelsClient, /activeHref="\/admin\/models"/);
+  assert.match(modelsClient, /<iframe src=\{consoleUrl\}/);
+  assert.match(await source('app/admin/models/page.tsx'), /AI_GATEWAY_CONSOLE_URL/);
   const page = await source('app/admin/users/page.tsx');
   const client = await source('app/admin/users/users-admin-client.tsx');
   assert.match(page, /UsersAdminClient/);

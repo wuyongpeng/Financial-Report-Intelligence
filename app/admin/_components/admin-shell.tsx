@@ -16,6 +16,13 @@ export const ADMIN_NAV_GROUPS = [
     ],
   },
   {
+    id: 'models',
+    label: '模型管理',
+    items: [
+      { href: '/admin/models', label: '模型网关' },
+    ],
+  },
+  {
     id: 'user',
     label: '用户运营',
     items: [
