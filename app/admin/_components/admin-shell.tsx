@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import './admin-shell.css';
 
-/** Unified ops console: data loop (crawl/parse) + user loop (audit/survey/feedback). */
+/** Groups and entries of the admin sidebar. */
 export const ADMIN_NAV_GROUPS = [
   {
     id: 'data',
@@ -20,7 +20,7 @@ export const ADMIN_NAV_GROUPS = [
     label: '模型管理',
     items: [
       { href: '/admin/overview', label: '概览' },
-      { href: '/admin/overview', label: '数据看板' },
+      { href: '/admin/dashboard', label: '数据看板' },
       { href: '/admin/models', label: '模型' },
       { href: '/admin/system', label: '系统信息' },
     ],
@@ -40,7 +40,6 @@ export const ADMIN_NAV_GROUPS = [
 export function AdminHeader({
   title,
   subtitle,
-  activeHref,
   children,
 }: {
   title: string;
@@ -51,30 +50,8 @@ export function AdminHeader({
   return (
     <header className="admin-header" style={headSticky} aria-label={title}>
       <div style={{ minWidth: 0, flex: 1 }}>
-        <h1 style={brand}>Eva 数据运营</h1>
+        <h1 style={brand}>{title}</h1>
         {subtitle ? <p style={{ ...muted, margin: '4px 0 0' }}>{subtitle}</p> : null}
-        <nav className="admin-nav" style={nav} aria-label="数据运营">
-          {ADMIN_NAV_GROUPS.map((group, gi) => (
-            <span key={group.id} style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              {gi > 0 ? <span style={navDivider} aria-hidden="true" /> : null}
-              <span style={navGroupLabel}>{group.label}</span>
-              {group.items.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="admin-nav-link"
-                  aria-current={item.href === activeHref ? 'page' : undefined}
-                  style={{
-                    ...navLink,
-                    ...(item.href === activeHref ? navLinkActive : null),
-                  }}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </span>
-          ))}
-        </nav>
         {children}
       </div>
       <div style={{ display: 'flex', flexShrink: 0, gap: 8, alignItems: 'center' }}>
@@ -191,21 +168,6 @@ const td: CSSProperties = {
 };
 const brand: CSSProperties = {
   margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '0.01em', color: '#203047', lineHeight: 1.25,
-};
-const nav: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 6, alignItems: 'center' };
-const navGroupLabel: CSSProperties = {
-  fontSize: 12, color: '#3d5270', fontWeight: 600, letterSpacing: '0.04em', marginRight: 2,
-};
-const navDivider: CSSProperties = {
-  width: 1, height: 24, background: '#d5dde8', margin: '0 4px',
-};
-const navLink: CSSProperties = {
-  fontSize: 12, color: '#5b6d86', textDecoration: 'none',
-  display: 'inline-flex', alignItems: 'center', height: 32, padding: '0 12px',
-  borderRadius: 6, border: '1px solid transparent', background: 'transparent', fontWeight: 400,
-};
-const navLinkActive: CSSProperties = {
-  color: '#fff', borderColor: '#3064db', background: '#3064db', fontWeight: 600,
 };
 const cardRow: CSSProperties = {
   display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginBottom: 12,

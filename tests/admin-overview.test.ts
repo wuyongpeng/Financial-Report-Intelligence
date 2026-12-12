@@ -9,11 +9,16 @@ const read = (path: string) => readFileSync(path, 'utf8');
 test('模型管理 offers 概览, 数据看板, 模型 and 系统信息 between the other two groups', () => {
   const shell = read('app/admin/_components/admin-shell.tsx');
   const group = shell.slice(shell.indexOf("id: 'models'"), shell.indexOf("id: 'user'"));
-  for (const item of ["href: '/admin/overview', label: '概览'", "label: '数据看板'", "href: '/admin/models', label: '模型'", "href: '/admin/system', label: '系统信息'"]) {
+  for (const item of ["href: '/admin/overview', label: '概览'", "href: '/admin/dashboard', label: '数据看板'", "href: '/admin/models', label: '模型'", "href: '/admin/system', label: '系统信息'"]) {
     assert.ok(group.includes(item), item);
   }
   assert.match(read('app/api/admin/overview/route.ts'), /requireAdmin/);
   assert.match(read('app/api/admin/overview/route.ts'), /auth_events/);
+  assert.match(read('app/api/admin/overview/route.ts'), /searchParams.get\('range'\)/);
+  // The admin area is navigated from a left sidebar.
+  assert.match(read('app/admin/layout.tsx'), /<AdminSidebar \/>/);
+  assert.match(read('app/admin/_components/admin-sidebar.tsx'), /aria-current=\{active \? 'page' : undefined\}/);
+  assert.match(read('app/admin/_components/dashboard-page.tsx'), /<TrendChart/);
   assert.match(read('app/admin/system/page.tsx'), /registrationOpen/);
 });
 

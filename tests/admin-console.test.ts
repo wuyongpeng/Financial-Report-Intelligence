@@ -34,9 +34,11 @@ test('all console pages use common width; login stays on the shared /admin layou
   const shell = await source('app/admin/_components/admin-shell.tsx');
   assert.match(shell, /数据管理/);
   assert.match(shell, /用户运营/);
-  assert.match(shell, /aria-current=\{item.href === activeHref \? 'page' : undefined\}/);
-  assert.match(shell, /height: 32/);
-  assert.match(shell, /color: '#fff', borderColor: '#3064db', background: '#3064db'/);
+  // Pages are reached from the left sidebar, which marks the open page.
+  const sidebar = await source('app/admin/_components/admin-sidebar.tsx');
+  assert.match(sidebar, /aria-current=\{active \? 'page' : undefined\}/);
+  const adminCss = await source('app/admin/_components/admin-shell.css');
+  assert.match(adminCss, /\.admin-side-link\[aria-current="page"\]\{background:#3064db/);
   assert.doesNotMatch(shell, /AdminLoginForm|useAdminSession|退出|onLogout/);
   assert.doesNotMatch(await source('app/admin/sources/sources-admin-client.tsx'), /subtitle=|1600|发现 → 下载/);
 });
