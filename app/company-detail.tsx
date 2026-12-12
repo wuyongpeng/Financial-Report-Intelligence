@@ -56,7 +56,8 @@ import HomeOverflowMenu from './home-overflow-menu';
 import { findTocPage, matchSection, buildSectionReadChunks } from '@/lib/voice/section-match';
 import { useVoiceSession, type VoiceUtteranceResult } from '@/components/voice-session-provider';
 import { clearHomeChatTurns, consumeHomeAskHandoff } from '@/lib/chat-surface';
-import { VOICE_ENDPOINT_MS, VOICE_IDLE_EMPTY_TURNS, VOICE_IDLE_EXIT_TOAST, isMeaningfulBargePartial } from '@/lib/voice/timing';
+import { VOICE_IDLE_EMPTY_TURNS, VOICE_IDLE_EXIT_TOAST, VOICE_SEND_COUNTDOWN_MS, isMeaningfulBargePartial } from '@/lib/voice/timing';
+import { createSilenceEndpoint, type SilenceEndpoint } from '@/lib/voice/silence-endpoint';
 import { extractQuestionTokens, findPageLocalHighlight } from '@/lib/pdf/page-local-highlight';
 import { effectivePaneFlex, paneCollapseGate } from '@/lib/pane-collapse';
 import { openAsrSession, type AsrSession } from '@/lib/voice/client-asr';
@@ -419,6 +420,8 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
   const voiceEmptyTurnsRef = useRef(0);
   const voiceNoSpeechTimerRef = useRef<number | null>(null);
   const voiceEndpointTimerRef = useRef<number | null>(null);
+  const silenceEndpointRef = useRef<SilenceEndpoint | null>(null);
+  const bargeArmTimerRef = useRef<number | null>(null);
   const voiceEarlyJumpRef = useRef(false);
   const userScrollAtRef = useRef(0);
   const sourcePageRef = useRef(1);
@@ -1529,7 +1532,7 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
     }
   }
 
-  /** Per-turn listen timers: no-speech (nothing heard) and endpoint (partial stable = 说完了). */
+  /** Per-turn listen timers: no-speech and waveform-silence endpoint. */
   function clearVoiceTurnTimers() {
     if (voiceNoSpeechTimerRef.current != null) {
       window.clearTimeout(voiceNoSpeechTimerRef.current);
@@ -1539,6 +1542,11 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
       window.clearTimeout(voiceEndpointTimerRef.current);
       voiceEndpointTimerRef.current = null;
     }
+    if (bargeArmTimerRef.current != null) {
+      window.clearTimeout(bargeArmTimerRef.current);
+      bargeArmTimerRef.current = null;
+    }
+    silenceEndpointRef.current?.stop();
   }
 
   /** Release mic / ASR / TTS without touching conversation state. */
@@ -2127,6 +2135,8 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
     if (!voiceConvRef.current || isFeedbackDrawerOpen() || voiceApiRef.current.micMuted) return;
     clearVoiceFinalTimer();
     clearVoiceTurnTimers();
+    silenceEndpointRef.current?.reset();
+    silenceEndpointRef.current = null;
     pcmCaptureRef.current?.stop();
     pcmCaptureRef.current = null;
     asrSessionRef.current?.close();
@@ -2153,11 +2163,17 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
         voicePartialRef.current = seed;
         setVoicePartial(seed);
       }
+      // After TTS stops, waveform silence decides when the next question is done.
+      silenceEndpointRef.current?.markSpeechStarted();
+      silenceEndpointRef.current?.setHasTranscript(Boolean(voicePartialRef.current.trim()));
+      silenceEndpointRef.current?.start();
     };
 
     const finishBarge = (raw: string) => {
       clearVoiceFinalTimer();
       clearVoiceTurnTimers();
+      silenceEndpointRef.current?.reset();
+      silenceEndpointRef.current = null;
       pcmCaptureRef.current?.stop();
       pcmCaptureRef.current = null;
       asrSessionRef.current?.close();
@@ -2166,16 +2182,37 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
       void handleVoiceUtterance(raw);
     };
 
-    const scheduleEndpoint = () => {
-      if (voiceEndpointTimerRef.current != null) window.clearTimeout(voiceEndpointTimerRef.current);
-      voiceEndpointTimerRef.current = window.setTimeout(() => {
-        voiceEndpointTimerRef.current = null;
+    const armBargeSend = () => {
+      if (gen !== voiceGenRef.current || !barged) return;
+      if (!voicePartialRef.current.trim()) return;
+      if (bargeArmTimerRef.current != null) return;
+      bargeArmTimerRef.current = window.setTimeout(() => {
+        bargeArmTimerRef.current = null;
         if (gen !== voiceGenRef.current || !barged) return;
         finishBarge(voicePartialRef.current);
-      }, VOICE_ENDPOINT_MS);
+      }, VOICE_SEND_COUNTDOWN_MS);
+    };
+
+    const cancelBargeArm = () => {
+      if (bargeArmTimerRef.current != null) {
+        window.clearTimeout(bargeArmTimerRef.current);
+        bargeArmTimerRef.current = null;
+      }
     };
 
     try {
+      silenceEndpointRef.current = createSilenceEndpoint({
+        // While TTS may still be winding down, ignore playback echo on the mic.
+        echoAware: true,
+        onSilence: () => {
+          if (gen !== voiceGenRef.current || !barged) return;
+          armBargeSend();
+        },
+        onSpeechResume: () => {
+          if (gen !== voiceGenRef.current) return;
+          cancelBargeArm();
+        },
+      });
       const session = openAsrSession((ev) => {
         if (gen !== voiceGenRef.current) return;
         if (ev.type === 'partial') {
@@ -2185,11 +2222,10 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
           if (!barged) {
             if (isMeaningfulBargePartial(raw)) {
               takeOver(raw);
-              scheduleEndpoint();
             }
             return;
           }
-          if (raw.trim() && pcmCaptureRef.current) scheduleEndpoint();
+          silenceEndpointRef.current?.setHasTranscript(Boolean(raw.trim()));
         }
         if (ev.type === 'final') {
           const raw = ev.text || voicePartialRef.current;
@@ -2205,6 +2241,8 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
           if (asrSessionRef.current === session) asrSessionRef.current = null;
           pcmCaptureRef.current?.stop();
           pcmCaptureRef.current = null;
+          silenceEndpointRef.current?.reset();
+          silenceEndpointRef.current = null;
           if (!barged) voice.setSuppressAutoListen(false);
         }
       });
@@ -2215,7 +2253,15 @@ export default function CompanyDetail({ initialReport, onBack, onSelect, onAppro
         return;
       }
       pcmCaptureRef.current = capture;
+      // If takeover already happened before capture resolved, ensure silence watch is running.
+      if (barged) {
+        silenceEndpointRef.current?.markSpeechStarted();
+        silenceEndpointRef.current?.setHasTranscript(Boolean(voicePartialRef.current.trim()));
+        silenceEndpointRef.current?.start();
+      }
     } catch {
+      silenceEndpointRef.current?.reset();
+      silenceEndpointRef.current = null;
       voice.setSuppressAutoListen(false);
     }
   }

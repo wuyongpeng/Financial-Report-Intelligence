@@ -25,7 +25,6 @@ import {
   VOICE_CANCEL_LINE,
   VOICE_CONNECT_FAIL,
   VOICE_CONNECT_TIMEOUT_MS,
-  VOICE_ENDPOINT_MS,
   VOICE_NO_SPEECH_MS,
   VOICE_IDLE_EMPTY_TURNS,
   VOICE_IDLE_EXIT_TOAST,
@@ -33,6 +32,7 @@ import {
   shouldQuietEndOnEmptyFinalize,
   isMeaningfulBargePartial,
 } from '@/lib/voice/timing';
+import { createSilenceEndpoint, type SilenceEndpoint } from '@/lib/voice/silence-endpoint';
 import { VoiceFloat } from '@/components/voice-float';
 import { correctAsrHomophones, type AsrCorrectContext } from '@/lib/voice/asr-correct';
 
@@ -141,6 +141,7 @@ export function VoiceSessionProvider({ children }: { children: ReactNode }) {
   const voiceFinalTimerRef = useRef<number | null>(null);
   const voiceNoSpeechTimerRef = useRef<number | null>(null);
   const voiceEndpointTimerRef = useRef<number | null>(null);
+  const silenceEndpointRef = useRef<SilenceEndpoint | null>(null);
   const voiceArmTimerRef = useRef<number | null>(null);
   const armingRef = useRef(false);
   const armSendRef = useRef<() => void>(() => undefined);
@@ -195,6 +196,7 @@ export function VoiceSessionProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(voiceEndpointTimerRef.current);
       voiceEndpointTimerRef.current = null;
     }
+    silenceEndpointRef.current?.stop();
   }, []);
 
   const clearArmTimer = useCallback(() => {
@@ -211,6 +213,8 @@ export function VoiceSessionProvider({ children }: { children: ReactNode }) {
   const releaseVoiceIo = useCallback(() => {
     clearVoiceFinalTimer();
     clearVoiceTurnTimers();
+    silenceEndpointRef.current?.reset();
+    silenceEndpointRef.current = null;
     pcmCaptureRef.current?.stop();
     pcmCaptureRef.current = null;
     asrSessionRef.current?.close();
@@ -521,15 +525,6 @@ export function VoiceSessionProvider({ children }: { children: ReactNode }) {
         }
         if (ev.type === 'partial') {
           if (!takeOver(ev.text)) return;
-          const prev = voicePartialRef.current;
-          if (armingRef.current && ev.text !== prev) {
-            if (voiceArmTimerRef.current != null) {
-              window.clearTimeout(voiceArmTimerRef.current);
-              voiceArmTimerRef.current = null;
-            }
-            armingRef.current = false;
-            setArming(false);
-          }
           voicePartialRef.current = ev.text;
           setPartialState(ev.text);
           if (ev.text.trim() && pcmCaptureRef.current) {
@@ -537,17 +532,8 @@ export function VoiceSessionProvider({ children }: { children: ReactNode }) {
               window.clearTimeout(voiceNoSpeechTimerRef.current);
               voiceNoSpeechTimerRef.current = null;
             }
-            if (ev.text !== prev || voiceEndpointTimerRef.current == null) {
-              if (voiceEndpointTimerRef.current != null) {
-                window.clearTimeout(voiceEndpointTimerRef.current);
-              }
-              voiceEndpointTimerRef.current = window.setTimeout(() => {
-                voiceEndpointTimerRef.current = null;
-                if (gen !== voiceGenRef.current) return;
-                armSendRef.current();
-              }, VOICE_ENDPOINT_MS);
-            }
           }
+          silenceEndpointRef.current?.setHasTranscript(Boolean(ev.text.trim()));
         }
         if (ev.type === 'final') {
           const finalText = finalAsrTranscript(ev.text, voicePartialRef.current);
@@ -588,6 +574,29 @@ export function VoiceSessionProvider({ children }: { children: ReactNode }) {
         return;
       }
       pcmCaptureRef.current = capture;
+      silenceEndpointRef.current?.reset();
+      silenceEndpointRef.current = createSilenceEndpoint({
+        echoAware: true,
+        onSilence: () => {
+          if (gen !== voiceGenRef.current || !activeRef.current) return;
+          if (!voicePartialRef.current.trim()) return;
+          armSendRef.current();
+        },
+        onSpeechResume: () => {
+          if (gen !== voiceGenRef.current) return;
+          // Same as former "transcript changed while arming": cancel countdown, keep listening.
+          if (voiceArmTimerRef.current != null) {
+            window.clearTimeout(voiceArmTimerRef.current);
+            voiceArmTimerRef.current = null;
+          }
+          if (armingRef.current) {
+            armingRef.current = false;
+            setArming(false);
+          }
+        },
+      });
+      silenceEndpointRef.current.setHasTranscript(Boolean(voicePartialRef.current.trim()));
+      silenceEndpointRef.current.start();
       micReady = true;
       const greetNow = !barge && welcomePendingRef.current;
       finishConnect(greetNow ? { skipListen: true } : undefined);
