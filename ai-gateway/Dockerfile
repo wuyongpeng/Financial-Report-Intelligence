@@ -5,7 +5,10 @@ ENV GOPROXY=https://goproxy.cn,direct CGO_ENABLED=0
 COPY go.mod go.sum ./
 # go.mod replaces these three modules with local directories, so they must exist
 # before dependencies can be resolved.
-COPY pluginkit relaykit tokenkit ./
+# Each COPY keeps its directory: copying several at once would merge their files.
+COPY pluginkit ./pluginkit
+COPY relaykit ./relaykit
+COPY tokenkit ./tokenkit
 RUN go mod download
 COPY . .
 RUN go build -trimpath -ldflags "-s -w" -o /out/eva-gateway .
