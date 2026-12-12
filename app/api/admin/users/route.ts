@@ -1,11 +1,11 @@
 import { apiError, ApiError, readObject, uuid } from '@/lib/api';
 import {
   accountIsUnlimited,
-  parseQuotaLimit,
+  parseDailyCredit,
   unlimitedSource,
   type AdminUserRecord,
 } from '@/lib/admin-users';
-import { generateTemporaryPassword, hashPassword, isUnlimitedUsername } from '@/lib/app-account';
+import { generateTemporaryPassword, hashPassword, isUnlimitedUsername, shanghaiDate } from '@/lib/app-account';
 import { requireAdmin } from '@/lib/auth';
 import { ensureBackendSchema } from '@/lib/backend-schema';
 import { getDb } from '@/lib/db';
@@ -16,10 +16,10 @@ type UserRow = {
   id: string;
   username: string;
   created_at: string | Date;
-  quota_limit: number;
+  daily_credit: number;
   unlimited: boolean;
   disabled_at: string | Date | null;
-  ask_count: number | null;
+  credit_spent: number | null;
   last_ask_at: string | Date | null;
 };
 
@@ -38,8 +38,8 @@ function mapUser(row: UserRow): AdminUserRecord {
     id: String(row.id),
     username: row.username,
     createdAt: iso(row.created_at) ?? '',
-    askCount: Number(row.ask_count ?? 0),
-    quotaLimit: Number(row.quota_limit),
+    creditSpent: Number(row.credit_spent ?? 0),
+    dailyCredit: Number(row.daily_credit),
     unlimited: accountIsUnlimited(envUnlimited, dbUnlimited),
     unlimitedSource: source,
     disabledAt: iso(row.disabled_at),
@@ -58,13 +58,14 @@ export async function GET(request: Request) {
         u.id,
         u.username,
         u.created_at,
-        u.quota_limit,
+        u.daily_credit,
         u.unlimited,
         u.disabled_at,
-        COALESCE(c.count, 0) AS ask_count,
-        c.updated_at AS last_ask_at
+        COALESCE(cc.spent, 0) AS credit_spent,
+        cc.updated_at AS last_ask_at
       FROM app_users u
-      LEFT JOIN ask_counters c ON c.subject_key = 'user:' || u.username_key
+      LEFT JOIN credit_counters cc
+        ON cc.subject_key = 'user-credit:' || u.username_key || ':' || ${shanghaiDate()}
       ORDER BY u.created_at DESC
       LIMIT 500
     `;
@@ -82,14 +83,14 @@ export async function PATCH(request: Request) {
     const body = await readObject(request);
     const id = uuid(body.id, 'id');
     const action = typeof body.action === 'string' ? body.action : '';
-    let quotaLimit: number | undefined;
+    let dailyCredit: number | undefined;
     let unlimited: boolean | undefined;
     let disabled: boolean | undefined;
-    if (action === 'set_quota') {
+    if (action === 'set_credit') {
       try {
-        quotaLimit = parseQuotaLimit(body.quotaLimit);
+        dailyCredit = parseDailyCredit(body.credit);
       } catch (error) {
-        throw new ApiError(400, error instanceof Error ? error.message : '额度须为正整数');
+        throw new ApiError(400, error instanceof Error ? error.message : '每日积分无效');
       }
     } else if (action === 'set_unlimited') {
       if (typeof body.unlimited !== 'boolean') throw new ApiError(400, 'unlimited 须为布尔值');
@@ -105,8 +106,8 @@ export async function PATCH(request: Request) {
 
     await ensureBackendSchema();
     const db = getDb();
-    if (action === 'set_quota') {
-      const rows = await db`UPDATE app_users SET quota_limit=${quotaLimit!}, updated_at=NOW() WHERE id=${id} RETURNING id`;
+    if (action === 'set_credit') {
+      const rows = await db`UPDATE app_users SET daily_credit=${dailyCredit!}, updated_at=NOW() WHERE id=${id} RETURNING id`;
       if (!rows.length) throw new ApiError(404, '用户不存在');
     } else if (action === 'set_unlimited') {
       const rows = await db`UPDATE app_users SET unlimited=${unlimited!}, updated_at=NOW() WHERE id=${id} RETURNING id`;

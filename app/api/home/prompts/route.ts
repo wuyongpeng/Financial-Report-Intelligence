@@ -59,7 +59,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = await authorizeProductAsk(request, { consume: false, enforceLimit: false });
+    const auth = await authorizeProductAsk(request, { enforceLimit: false });
     const { owner, setCookie } = ensureConversationOwner(request);
     const body = await readObject(request);
     const question = requiredText(body.question, 'question', 200);

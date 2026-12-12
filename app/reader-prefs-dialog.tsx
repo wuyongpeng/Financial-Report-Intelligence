@@ -10,6 +10,7 @@ import {
   type AccountView,
 } from '@/lib/account-client';
 import { clearHomeChatTurns } from '@/lib/chat-surface';
+import { formatCredit } from '@/lib/credit';
 import { type ReaderMemory } from '@/lib/reader-memory';
 import { READER_MEMORY_EVENT, addReaderMemory, clearReaderMemory, deleteReaderNote, readReaderMemory } from '@/lib/reader-memory-client';
 import {
@@ -42,6 +43,13 @@ const TABS: Array<{ id: PrefsTab; label: string }> = [
 
 type MemoryRow = { id: string; title: string; updated_at: string };
 
+function creditSummary(quota: AccountView['quota']) {
+  if (!quota) return '';
+  if (quota.customLlmConfigured) return '正在使用你自己的模型，不扣 Eva 积分。';
+  if (quota.unlimited || quota.creditRemaining == null) return '积分不限。';
+  return `今日积分 ${formatCredit(quota.creditRemaining)} / ${formatCredit(quota.dailyCredit ?? 0)}，当天有效，按模型实际用量扣除。`;
+}
+
 export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) {
   const titleId = useId();
   const [tab, setTab] = useState<PrefsTab>('account');
@@ -70,6 +78,9 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
   }, [onClose, workspace]);
 
   useEffect(() => subscribeAccount(() => setAccount(getAccountView())), []);
+
+  // Credits drop with every answer, so read the current balance when the dialog opens.
+  useEffect(() => { void refreshAccount(); }, []);
 
   useEffect(() => {
     if (!account.ready || account.role === 'user') return;
@@ -191,6 +202,7 @@ export default function ReaderPrefsDialog({ onClose }: { onClose: () => void }) 
               ) : (
                 <>
                   <p className="prefs-lead">管理密码、对话历史和账号。</p>
+                  <p className="prefs-hint">{creditSummary(account.quota)}</p>
                   <div className="prefs-account-list">
                     <button type="button" onClick={() => setWorkspace('password')}>修改密码</button>
                     <button type="button" onClick={() => setWorkspace('history')}>对话历史</button>

@@ -9,17 +9,17 @@ import {
 } from '../_components/admin-shell';
 import {
   countAdminUsers,
+  creditLabel,
   filterAdminUsers,
-  parseQuotaLimit,
-  quotaLabel,
+  parseDailyCredit,
   statusLabel,
   type AdminUserFilter,
   type AdminUserRecord,
 } from '@/lib/admin-users';
 
-const FILTERS: Array<{ id: AdminUserFilter; label: string; countKey: 'all' | 'quotaFull' | 'disabled' }> = [
+const FILTERS: Array<{ id: AdminUserFilter; label: string; countKey: 'all' | 'creditEmpty' | 'disabled' }> = [
   { id: 'all', label: '全部', countKey: 'all' },
-  { id: 'quota_full', label: '每日系统 AI 已满', countKey: 'quotaFull' },
+  { id: 'credit_empty', label: '积分已用完', countKey: 'creditEmpty' },
   { id: 'disabled', label: '已停用', countKey: 'disabled' },
 ];
 
@@ -37,7 +37,7 @@ export function UsersAdminClient() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<AdminUserFilter>('all');
   const [editing, setEditing] = useState<AdminUserRecord | null>(null);
-  const [quotaInput, setQuotaInput] = useState('');
+  const [creditInput, setCreditInput] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [resetSecret, setResetSecret] = useState<{ username: string; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -71,9 +71,9 @@ export function UsersAdminClient() {
   const counts = useMemo(() => countAdminUsers(items), [items]);
   const visible = useMemo(() => filterAdminUsers(items, filter, search), [items, filter, search]);
 
-  function startEditQuota(user: AdminUserRecord) {
+  function startEditCredit(user: AdminUserRecord) {
     setEditing(user);
-    setQuotaInput(String(user.quotaLimit));
+    setCreditInput(String(user.dailyCredit));
     setError('');
     setNotice('');
   }
@@ -111,13 +111,13 @@ export function UsersAdminClient() {
     }
   }
 
-  async function saveQuota() {
+  async function saveCredit() {
     if (!editing) return;
     try {
-      const quotaLimit = parseQuotaLimit(quotaInput);
-      await patchUser(editing.id, { action: 'set_quota', quotaLimit });
+      const credit = parseDailyCredit(creditInput);
+      await patchUser(editing.id, { action: 'set_credit', credit });
     } catch (e) {
-      setError(e instanceof Error ? e.message : '每日系统 AI 次数须为正整数');
+      setError(e instanceof Error ? e.message : '每日积分须为不小于 0 的整数');
     }
   }
 
@@ -203,21 +203,21 @@ export function UsersAdminClient() {
             );
           })}
         </div>
-        <AdminHelpTip text="仅列出已注册用户，不含访客。可调整每日系统 AI 次数、设为不限次数、停用或重置密码。旧默认 10 和 100 会按每天 20 次解释，不再作为累计上限。时间均为 Asia/Shanghai。" />
+        <AdminHelpTip text="仅列出已注册用户，不含访客。每日积分当天有效，按模型实际用量扣除，自带模型的用户不扣积分。可调整某人的每日积分、设为不限积分、停用或重置密码。时间均为 Asia/Shanghai。" />
       </div>
 
       {editing ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-          <span style={{ ...s.muted, margin: 0 }}>调整 {editing.username} 的每日系统 AI 次数</span>
+          <span style={{ ...s.muted, margin: 0 }}>调整 {editing.username} 的每日积分</span>
           <input
             style={{ ...s.input, width: 100, fontSize: 12, padding: '5px 8px' }}
             type="number"
-            min={1}
+            min={0}
             step={1}
-            value={quotaInput}
-            onChange={(e) => setQuotaInput(e.target.value)}
+            value={creditInput}
+            onChange={(e) => setCreditInput(e.target.value)}
           />
-          <button type="button" style={s.btnGhost} disabled={busyId === editing.id} onClick={() => void saveQuota()}>保存</button>
+          <button type="button" style={s.btnGhost} disabled={busyId === editing.id} onClick={() => void saveCredit()}>保存</button>
           <button type="button" style={s.btnGhost} disabled={busyId === editing.id} onClick={() => setEditing(null)}>取消</button>
         </div>
       ) : null}
@@ -228,7 +228,7 @@ export function UsersAdminClient() {
             <tr>
               <th style={s.th}>用户名</th>
               <th style={s.th}>注册时间</th>
-              <th style={s.th}>今日已用/每日系统 AI</th>
+              <th style={s.th}>今日积分（剩余 / 每日）</th>
               <th style={s.th}>状态</th>
               <th style={s.th}>最近对话</th>
               <th style={s.th}>操作</th>
@@ -248,21 +248,21 @@ export function UsersAdminClient() {
                 <tr key={user.id}>
                   <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{user.username}</td>
                   <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{user.createdAt ? fmtTime(user.createdAt) : '—'}</td>
-                  <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{quotaLabel(user)}</td>
+                  <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{creditLabel(user)}</td>
                   <td style={{ ...s.td, whiteSpace: 'nowrap', color: user.disabledAt ? '#6b7a8d' : '#3a4d66' }}>
                     {statusLabel(user.disabledAt)}
                   </td>
                   <td style={{ ...s.td, whiteSpace: 'nowrap' }}>{user.lastAskAt ? fmtTime(user.lastAskAt) : '—'}</td>
                   <td style={{ ...s.td, whiteSpace: 'nowrap' }}>
-                    <button type="button" style={textAct} disabled={busy} onClick={() => startEditQuota(user)}>调整每日次数</button>
+                    <button type="button" style={textAct} disabled={busy} onClick={() => startEditCredit(user)}>调整每日积分</button>
                     <button
                       type="button"
                       style={textAct}
                       disabled={busy || envLocked}
-                      title={envLocked ? '该用户在环境变量名单中，无法在此取消不限' : undefined}
+                      title={envLocked ? '该用户在环境变量名单中，无法在此取消不限积分' : undefined}
                       onClick={() => void toggleUnlimited(user)}
                     >
-                      {user.unlimited ? '取消不限' : '设为不限次数'}
+                      {user.unlimited ? '取消不限' : '设为不限积分'}
                     </button>
                     <button type="button" style={textAct} disabled={busy} onClick={() => void toggleDisabled(user)}>
                       {user.disabledAt ? '恢复' : '停用'}

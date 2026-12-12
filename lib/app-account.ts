@@ -10,22 +10,15 @@ import {
   isAdmin,
   validAppCredentials,
 } from '@/lib/auth';
-import type { LlmProvider } from '@/lib/llm-providers';
+import { DEFAULT_DAILY_CREDIT, creditCost, defaultDailyCredit, type CreditMeter } from '@/lib/credit';
+import { parseLlmProviders, type LlmProvider } from '@/lib/llm-providers';
 import { getUserLlmPublic, loadUserLlmProvider } from '@/lib/user-llm';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number, options: { N: number; r: number; p: number }) => Promise<Buffer>;
 
-/** Guests cannot use AI; kept at 0 for compatibility with older UI checks. */
-export const GUEST_DAILY_ASK_LIMIT = 0;
-/** Daily cap when a registered user uses the system-configured AI (Asia/Shanghai day). */
-export const SYSTEM_AI_DAILY_ASK_LIMIT = 20;
-/** Legacy cumulative default in older app_users.quota_limit rows. */
-export const LEGACY_REGISTERED_ASK_LIMIT = 100;
-/** @deprecated alias of SYSTEM_AI_DAILY_ASK_LIMIT */
-export const REGISTERED_ASK_LIMIT = SYSTEM_AI_DAILY_ASK_LIMIT;
 export const SUGGEST_REGISTER_AFTER = 3;
-/** New accounts store the daily system-AI cap in quota_limit. */
-export const DEFAULT_USER_QUOTA = SYSTEM_AI_DAILY_ASK_LIMIT;
+/** Credits a new account receives each day (Asia/Shanghai day). */
+export const DEFAULT_USER_DAILY_CREDIT = DEFAULT_DAILY_CREDIT;
 
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fff]{2,32}$/;
 const SCRYPT_N = 16384;
@@ -38,11 +31,13 @@ export type AccountRole = 'guest' | 'user';
 export type QuotaState = {
   role: AccountRole;
   username: string | null;
-  askCount: number;
-  askLimit: number | null;
+  /** Credits spent today. Resets with the Asia/Shanghai day. */
+  creditSpent: number;
+  /** Credits granted for today. Null when unlimited. */
+  dailyCredit: number | null;
+  creditRemaining: number | null;
   unlimited: boolean;
   suggestRegister: boolean;
-  remaining: number | null;
   aiAllowed: boolean;
   customLlmConfigured: boolean;
   adminSession: boolean;
@@ -62,18 +57,7 @@ export class AiLoginRequiredError extends ApiError {
   }
 }
 
-/**
- * Map stored quota_limit to the daily system-AI cap.
- * - unlimited / UNLIMITED_TOKEN_USERS → no daily cap
- * - legacy default 100 → daily 10 (must not stay cumulative 100)
- * - any other admin-edited value → that value as the daily system-AI cap
- */
-export function resolveSystemAiDailyLimit(quotaLimit: number | null | undefined, unlimited: boolean) {
-  if (unlimited) return null;
-  // Stored 10 is the previous daily default; stored 100 is the older cumulative default.
-  if (quotaLimit == null || quotaLimit === LEGACY_REGISTERED_ASK_LIMIT || quotaLimit === 10) return SYSTEM_AI_DAILY_ASK_LIMIT;
-  return Math.max(1, Math.floor(quotaLimit));
-}
+export const CREDIT_EXHAUSTED_MESSAGE = '今天的积分已用完，明天会自动恢复。也可以改用自己的模型，或联系管理员调整积分。';
 
 export const ACCOUNT_DISABLED_MESSAGE = '该账号已停用，如需恢复请联系管理员。';
 
@@ -143,41 +127,43 @@ export async function verifyPassword(password: string, stored: string) {
 
 function quotaMessage(role: AccountRole) {
   if (role === 'guest') return AI_LOGIN_REQUIRED_MESSAGE;
-  return '今天使用系统配置 AI 的次数已用完。若已配置自己的模型，可改用自己的接口。';
+  return CREDIT_EXHAUSTED_MESSAGE;
 }
 
 function buildState(input: {
   role: AccountRole;
   username: string | null;
-  askCount: number;
-  askLimit: number | null;
+  creditSpent: number;
+  dailyCredit: number | null;
   unlimited: boolean;
   aiAllowed?: boolean;
   customLlmConfigured?: boolean;
   adminSession?: boolean;
 }): QuotaState {
-  const remaining = (input.unlimited || input.askLimit == null) ? null : Math.max(0, input.askLimit - input.askCount);
+  // Unlimited accounts report no remaining figure; the day's spend is still tracked.
+  const remaining = input.dailyCredit == null
+    ? null
+    : Math.round(Math.max(0, input.dailyCredit - input.creditSpent) * 10_000) / 10_000;
   return {
     role: input.role,
     username: input.username,
-    askCount: input.askCount,
-    askLimit: input.askLimit,
+    creditSpent: input.creditSpent,
+    dailyCredit: input.dailyCredit,
+    creditRemaining: remaining,
     unlimited: input.unlimited,
-    suggestRegister: shouldSuggestRegister(input.role, input.askCount),
-    remaining,
+    suggestRegister: shouldSuggestRegister(input.role, 0),
     aiAllowed: input.aiAllowed ?? (input.role === 'user' || Boolean(input.adminSession)),
     customLlmConfigured: Boolean(input.customLlmConfigured),
     adminSession: Boolean(input.adminSession),
   };
 }
 
-function subjectKey(role: AccountRole, username: string | null, ownerKey: string, day: string) {
-  if (role === 'user' && username) return `user-system:${usernameKey(username)}:${day}`;
-  return `guest:${ownerKey}:${day}`;
+function creditSubjectKey(username: string, day: string) {
+  return `user-credit:${usernameKey(username)}:${day}`;
 }
 
 type UserAccountRow = {
-  quota_limit: number;
+  daily_credit: number | null;
   unlimited: boolean;
   disabled_at: string | Date | null;
 };
@@ -197,7 +183,7 @@ export function generateTemporaryPassword() {
 async function loadUserAccount(username: string) {
   const db = getDb();
   const rows = await db<UserAccountRow[]>`
-    SELECT quota_limit, unlimited, disabled_at FROM app_users WHERE username_key = ${usernameKey(username)} LIMIT 1
+    SELECT daily_credit, unlimited, disabled_at FROM app_users WHERE username_key = ${usernameKey(username)} LIMIT 1
   `;
   return rows[0] ?? null;
 }
@@ -206,14 +192,45 @@ async function loadUserQuota(username: string) {
   const account = await loadUserAccount(username);
   if (account && isDisabledAccount(account.disabled_at)) throw new AccountDisabledError();
   const unlimited = isUnlimitedUsername(username) || Boolean(account?.unlimited);
-  const askLimit = resolveSystemAiDailyLimit(account?.quota_limit, unlimited);
-  return { askLimit, unlimited };
+  const granted = Number(account?.daily_credit ?? defaultDailyCredit());
+  return { dailyCredit: unlimited || !Number.isFinite(granted) ? null : Math.max(0, granted) };
 }
 
-async function readCount(key: string) {
+async function readCreditSpent(key: string) {
   const db = getDb();
-  const rows = await db<{ count: number }[]>`SELECT count FROM ask_counters WHERE subject_key = ${key} LIMIT 1`;
-  return rows[0]?.count ?? 0;
+  const rows = await db<{ spent: number }[]>`SELECT spent FROM credit_counters WHERE subject_key = ${key} LIMIT 1`;
+  return Number(rows[0]?.spent ?? 0);
+}
+
+/** Add what one model response consumed to the user's spend for the day. */
+async function chargeCredit(key: string, cost: number) {
+  if (!(cost > 0)) return;
+  const db = getDb();
+  await db`
+    INSERT INTO credit_counters (subject_key, spent, updated_at)
+    VALUES (${key}, ${cost}, NOW())
+    ON CONFLICT (subject_key) DO UPDATE
+      SET spent = credit_counters.spent + ${cost}, updated_at = NOW()
+  `;
+}
+
+/** Meter for a registered user on the system model. A failed write is logged and never breaks the reply. */
+function creditMeterFor(key: string): CreditMeter {
+  return {
+    charge: (usage, model) => {
+      const cost = creditCost(usage, model);
+      void chargeCredit(key, cost).catch((error) => {
+        console.warn('[credit] usage was not recorded', { model, cost, message: String(error) });
+      });
+    },
+  };
+}
+
+/** System providers that charge the user's credits for the tokens they actually use. */
+function meteredSystemProviders(meter: CreditMeter): LlmProvider[] | null {
+  const providers = parseLlmProviders();
+  if (!providers.length) return null;
+  return providers.map((provider) => ({ ...provider, meter }));
 }
 
 export async function peekAskQuota(request: Request): Promise<{ state: QuotaState; setCookie?: string }> {
@@ -225,8 +242,8 @@ export async function peekAskQuota(request: Request): Promise<{ state: QuotaStat
       state: buildState({
         role: 'guest',
         username: null,
-        askCount: 0,
-        askLimit: null,
+        creditSpent: 0,
+        dailyCredit: null,
         unlimited: true,
         aiAllowed: true,
         customLlmConfigured: false,
@@ -235,17 +252,16 @@ export async function peekAskQuota(request: Request): Promise<{ state: QuotaStat
     };
   }
   if (username) {
-    const { askLimit, unlimited } = await loadUserQuota(username);
-    const day = shanghaiDate();
-    const askCount = unlimited ? 0 : await readCount(subjectKey('user', username, '', day));
+    const { dailyCredit } = await loadUserQuota(username);
+    const creditSpent = dailyCredit == null ? 0 : await readCreditSpent(creditSubjectKey(username, shanghaiDate()));
     const custom = await getUserLlmPublic(username);
     return {
       state: buildState({
         role: 'user',
         username,
-        askCount,
-        askLimit: adminSession ? null : askLimit,
-        unlimited: adminSession || unlimited,
+        creditSpent,
+        dailyCredit: adminSession ? null : dailyCredit,
+        unlimited: adminSession || dailyCredit == null,
         aiAllowed: true,
         customLlmConfigured: custom.configured,
         adminSession,
@@ -257,8 +273,8 @@ export async function peekAskQuota(request: Request): Promise<{ state: QuotaStat
     state: buildState({
       role: 'guest',
       username: null,
-      askCount: 0,
-      askLimit: 0,
+      creditSpent: 0,
+      dailyCredit: 0,
       unlimited: false,
       aiAllowed: false,
       customLlmConfigured: false,
@@ -271,7 +287,7 @@ export async function peekAskQuota(request: Request): Promise<{ state: QuotaStat
 export type AskAuthorization = {
   state: QuotaState;
   setCookie?: string;
-  /** null → use system parseLlmProviders(); otherwise call only these providers. */
+  /** null → use system parseLlmProviders() without a user (background work). Otherwise call only these providers. */
   providers: LlmProvider[] | null;
   usingCustomLlm: boolean;
 };
@@ -280,14 +296,15 @@ export type AskAuthorization = {
  * Gate every product-facing model call.
  * - Guest: rejected (browse-only).
  * - Admin session: system LLM, unlimited.
- * - Registered + own LLM: own LLM, no daily system count.
- * - Registered + system LLM: Asia/Shanghai daily SYSTEM_AI_DAILY_ASK_LIMIT (or mapped quota_limit).
+ * - Registered + own LLM: own LLM, Eva's credits are not charged.
+ * - Registered + system LLM: may call while today's credits remain. Each response is then
+ *   charged for its tokens, so a reply can cost more than the credits that were left.
+ * - enforceLimit: false only checks login. The response is still charged.
  */
 export async function authorizeProductAsk(
   request: Request,
-  options: { consume?: boolean; enforceLimit?: boolean } = {},
+  options: { enforceLimit?: boolean } = {},
 ): Promise<AskAuthorization> {
-  const consume = options.consume !== false;
   const enforceLimit = options.enforceLimit !== false;
   await ensureBackendSchema();
   const adminSession = isAdmin(request);
@@ -302,8 +319,8 @@ export async function authorizeProductAsk(
           state: buildState({
             role: 'user',
             username,
-            askCount: 0,
-            askLimit: null,
+            creditSpent: 0,
+            dailyCredit: null,
             unlimited: true,
             aiAllowed: true,
             customLlmConfigured: true,
@@ -318,8 +335,8 @@ export async function authorizeProductAsk(
       state: buildState({
         role: username ? 'user' : 'guest',
         username,
-        askCount: 0,
-        askLimit: null,
+        creditSpent: 0,
+        dailyCredit: null,
         unlimited: true,
         aiAllowed: true,
         customLlmConfigured: Boolean(custom.configured),
@@ -336,8 +353,8 @@ export async function authorizeProductAsk(
     const state = buildState({
       role: 'guest',
       username: null,
-      askCount: 0,
-      askLimit: 0,
+      creditSpent: 0,
+      dailyCredit: 0,
       unlimited: false,
       aiAllowed: false,
       customLlmConfigured: false,
@@ -347,19 +364,19 @@ export async function authorizeProductAsk(
   }
 
   const customProvider = await loadUserLlmProvider(username);
-  const { askLimit, unlimited } = await loadUserQuota(username);
-  const day = shanghaiDate();
-  const key = subjectKey('user', username, '', day);
-  const askCount = unlimited ? 0 : await readCount(key);
+  const { dailyCredit } = await loadUserQuota(username);
+  const key = creditSubjectKey(username, shanghaiDate());
+  const creditSpent = dailyCredit == null ? 0 : await readCreditSpent(key);
+  const exhausted = dailyCredit != null && creditSpent >= dailyCredit;
 
   if (customProvider) {
     return {
       state: buildState({
         role: 'user',
         username,
-        askCount,
-        askLimit,
-        unlimited,
+        creditSpent,
+        dailyCredit,
+        unlimited: dailyCredit == null,
         aiAllowed: true,
         customLlmConfigured: true,
         adminSession: false,
@@ -369,113 +386,22 @@ export async function authorizeProductAsk(
     };
   }
 
-  // System AI path: consume daily counter (unless unlimited).
-  if (!consume) {
-    if (enforceLimit && !unlimited && askLimit != null && askCount >= askLimit) {
-      const state = buildState({
-        role: 'user',
-        username,
-        askCount,
-        askLimit,
-        unlimited: false,
-        aiAllowed: true,
-        customLlmConfigured: false,
-        adminSession: false,
-      });
-      throw new QuotaError(quotaMessage('user'), state);
-    }
-    return {
-      state: buildState({
-        role: 'user',
-        username,
-        askCount,
-        askLimit: unlimited ? null : askLimit,
-        unlimited,
-        aiAllowed: true,
-        customLlmConfigured: false,
-        adminSession: false,
-      }),
-      providers: null,
-      usingCustomLlm: false,
-    };
-  }
-
-  if (unlimited || askLimit == null) {
-    const result = await incrementCounter(key, null);
-    return {
-      state: buildState({
-        role: 'user',
-        username,
-        askCount: result,
-        askLimit: null,
-        unlimited: true,
-        aiAllowed: true,
-        customLlmConfigured: false,
-        adminSession: false,
-      }),
-      providers: null,
-      usingCustomLlm: false,
-    };
-  }
-
-  const result = await incrementCounter(key, askLimit);
-  if (result == null) {
-    const current = await readCount(key);
-    const state = buildState({
-      role: 'user',
-      username,
-      askCount: current,
-      askLimit,
-      unlimited: false,
-      aiAllowed: true,
-      customLlmConfigured: false,
-      adminSession: false,
-    });
-    throw new QuotaError(quotaMessage('user'), state);
-  }
+  const state = buildState({
+    role: 'user',
+    username,
+    creditSpent,
+    dailyCredit,
+    unlimited: dailyCredit == null,
+    aiAllowed: true,
+    customLlmConfigured: false,
+    adminSession: false,
+  });
+  if (enforceLimit && exhausted) throw new QuotaError(quotaMessage('user'), state);
   return {
-    state: buildState({
-      role: 'user',
-      username,
-      askCount: result,
-      askLimit,
-      unlimited: false,
-      aiAllowed: true,
-      customLlmConfigured: false,
-      adminSession: false,
-    }),
-    providers: null,
+    state,
+    providers: exhausted ? null : meteredSystemProviders(creditMeterFor(key)),
     usingCustomLlm: false,
   };
-}
-
-/** @deprecated Prefer authorizeProductAsk. Kept for older call sites during transition. */
-export async function consumeAskQuota(request: Request): Promise<{ state: QuotaState; setCookie?: string }> {
-  const auth = await authorizeProductAsk(request);
-  return { state: auth.state, setCookie: auth.setCookie };
-}
-
-async function incrementCounter(key: string, limit: number | null) {
-  const db = getDb();
-  if (limit == null) {
-    const rows = await db<{ count: number }[]>`
-      INSERT INTO ask_counters (subject_key, count, updated_at)
-      VALUES (${key}, 1, NOW())
-      ON CONFLICT (subject_key) DO UPDATE
-        SET count = ask_counters.count + 1, updated_at = NOW()
-      RETURNING count
-    `;
-    return rows[0]?.count ?? 1;
-  }
-  const rows = await db<{ count: number }[]>`
-    INSERT INTO ask_counters (subject_key, count, updated_at)
-    VALUES (${key}, 1, NOW())
-    ON CONFLICT (subject_key) DO UPDATE
-      SET count = ask_counters.count + 1, updated_at = NOW()
-      WHERE ask_counters.count < ${limit}
-    RETURNING count
-  `;
-  return rows[0]?.count ?? null;
 }
 
 export async function registerAccount(username: string, password: string, confirmPassword: string) {
@@ -493,8 +419,8 @@ export async function registerAccount(username: string, password: string, confir
   const passwordHash = await hashPassword(password);
   try {
     await db`
-      INSERT INTO app_users (id, username, username_key, password_hash, quota_limit)
-      VALUES (gen_random_uuid(), ${trimmed}, ${usernameKey(trimmed)}, ${passwordHash}, ${DEFAULT_USER_QUOTA})
+      INSERT INTO app_users (id, username, username_key, password_hash, daily_credit)
+      VALUES (gen_random_uuid(), ${trimmed}, ${usernameKey(trimmed)}, ${passwordHash}, ${defaultDailyCredit()})
     `;
   } catch (error) {
     if (isUniqueViolation(error)) throw new ApiError(409, '该用户名已被注册');

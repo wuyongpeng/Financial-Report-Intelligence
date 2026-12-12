@@ -1,3 +1,4 @@
+import { DEFAULT_DAILY_CREDIT } from './credit';
 import { getDb } from './db';
 
 let ready: Promise<void> | undefined;
@@ -239,6 +240,21 @@ async function migrate() {
     await tx`CREATE TABLE IF NOT EXISTS ask_counters (
       subject_key TEXT PRIMARY KEY,
       count INTEGER NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    // Daily credits replaced the daily ask count. Each user's old limit carries over once:
+    // the former defaults (10 and 100 asks) were both experienced as 20 per day.
+    await tx`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS daily_credit INTEGER`;
+    await tx`
+      UPDATE app_users
+      SET daily_credit = CASE WHEN quota_limit IN (10, 100) THEN 20 ELSE GREATEST(1, quota_limit) END
+      WHERE daily_credit IS NULL
+    `;
+    await tx.unsafe(`ALTER TABLE app_users ALTER COLUMN daily_credit SET DEFAULT ${DEFAULT_DAILY_CREDIT}`);
+    await tx`ALTER TABLE app_users ALTER COLUMN daily_credit SET NOT NULL`;
+    await tx`CREATE TABLE IF NOT EXISTS credit_counters (
+      subject_key TEXT PRIMARY KEY,
+      spent DOUBLE PRECISION NOT NULL DEFAULT 0,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
     await tx`ALTER TABLE app_users ALTER COLUMN quota_limit SET DEFAULT 20`;

@@ -7,17 +7,16 @@ import {
   canClearDbUnlimited,
   countAdminUsers,
   filterAdminUsers,
-  isQuotaFull,
-  parseQuotaLimit,
-  quotaLabel,
+  creditLabel,
+  isCreditEmpty,
+  parseDailyCredit,
   statusLabel,
   unlimitedSource,
   type AdminUserRecord,
 } from '../lib/admin-users';
 import {
   ACCOUNT_DISABLED_MESSAGE,
-  DEFAULT_USER_QUOTA,
-  GUEST_DAILY_ASK_LIMIT,
+  DEFAULT_USER_DAILY_CREDIT,
   generateTemporaryPassword,
 } from '../lib/app-account';
 
@@ -26,8 +25,8 @@ const source = (file: string) => readFile(new URL(`../${file}`, import.meta.url)
 function user(partial: Partial<AdminUserRecord> & Pick<AdminUserRecord, 'id' | 'username'>): AdminUserRecord {
   return {
     createdAt: '2026-01-01T00:00:00.000Z',
-    askCount: 0,
-    quotaLimit: 100,
+    creditSpent: 0,
+    dailyCredit: 100,
     unlimited: false,
     unlimitedSource: null,
     disabledAt: null,
@@ -50,11 +49,13 @@ test('ops nav puts 账号管理 first in 用户运营 and the page uses shared c
   assert.doesNotMatch(client, /<h1>/);
   assert.match(client, /placeholder="快速检索"/);
   assert.match(client, /全部/);
-  assert.match(client, /每日系统 AI 已满/);
+  assert.match(client, /积分已用完/);
+  assert.match(client, /今日积分（剩余 \/ 每日）/);
+  assert.doesNotMatch(client, /充值|人民币|次数/);
   assert.match(client, /已停用/);
   assert.match(client, /cardCompact/);
-  assert.match(client, /调整每日次数/);
-  assert.match(client, /设为不限次数/);
+  assert.match(client, /调整每日积分/);
+  assert.match(client, /设为不限积分/);
   assert.match(client, /取消不限/);
   assert.match(client, /停用/);
   assert.match(client, /重置密码/);
@@ -65,43 +66,44 @@ test('ops nav puts 账号管理 first in 用户运营 and the page uses shared c
 
 test('list helpers search by username and filter full or disabled accounts', () => {
   const items = [
-    user({ id: '11111111-1111-4111-8111-111111111111', username: 'alice', askCount: 87, quotaLimit: 100 }),
-    user({ id: '22222222-2222-4222-8222-222222222222', username: 'bob', askCount: 100, quotaLimit: 100 }),
+    user({ id: '11111111-1111-4111-8111-111111111111', username: 'alice', creditSpent: 13, dailyCredit: 20 }),
+    user({ id: '22222222-2222-4222-8222-222222222222', username: 'bob', creditSpent: 20.5, dailyCredit: 20 }),
     user({
       id: '33333333-3333-4333-8333-333333333333',
       username: 'carol',
-      askCount: 200,
-      quotaLimit: 100,
+      creditSpent: 200,
+      dailyCredit: 100,
       unlimited: true,
       unlimitedSource: 'db',
     }),
     user({
       id: '44444444-4444-4444-8444-444444444444',
       username: 'dave',
-      askCount: 10,
-      quotaLimit: 100,
+      creditSpent: 0,
+      dailyCredit: 0,
       disabledAt: '2026-02-01T00:00:00.000Z',
     }),
   ];
-  assert.equal(quotaLabel(items[0]), '87 / 100');
-  assert.equal(quotaLabel(items[2]), '对话次数不限');
+  assert.equal(creditLabel(items[0]), '7 / 20');
+  assert.equal(creditLabel(items[2]), '积分不限');
   assert.equal(statusLabel(null), '正常');
   assert.equal(statusLabel(items[3].disabledAt), '已停用');
-  assert.equal(isQuotaFull(items[1]), true);
-  assert.equal(isQuotaFull(items[2]), false);
+  assert.equal(isCreditEmpty(items[1]), true);
+  assert.equal(isCreditEmpty(items[2]), false);
+  assert.equal(isCreditEmpty(items[3]), true, 'a daily grant of 0 blocks the system model');
   const counts = countAdminUsers(items);
-  assert.deepEqual(counts, { all: 4, quotaFull: 1, disabled: 1 });
+  assert.deepEqual(counts, { all: 4, creditEmpty: 2, disabled: 1 });
   assert.deepEqual(filterAdminUsers(items, 'all', 'ali').map((row) => row.username), ['alice']);
-  assert.deepEqual(filterAdminUsers(items, 'quota_full', '').map((row) => row.username), ['bob']);
+  assert.deepEqual(filterAdminUsers(items, 'credit_empty', '').map((row) => row.username), ['bob', 'dave']);
   assert.deepEqual(filterAdminUsers(items, 'disabled', '').map((row) => row.username), ['dave']);
 });
 
-test('quota parsing and unlimited source treat env and database flags independently', () => {
-  assert.equal(parseQuotaLimit(200), 200);
-  assert.equal(parseQuotaLimit('15'), 15);
-  assert.throws(() => parseQuotaLimit(0), /正整数/);
-  assert.throws(() => parseQuotaLimit(-3), /正整数/);
-  assert.throws(() => parseQuotaLimit(1.5), /正整数/);
+test('daily credit parsing accepts whole credits from 0 and unlimited source treats env and database flags independently', () => {
+  assert.equal(parseDailyCredit(200), 200);
+  assert.equal(parseDailyCredit('15'), 15);
+  assert.equal(parseDailyCredit(0), 0);
+  assert.throws(() => parseDailyCredit(-3), /整数/);
+  assert.throws(() => parseDailyCredit(1.5), /整数/);
   assert.equal(unlimitedSource(true, false), 'env');
   assert.equal(unlimitedSource(false, true), 'db');
   assert.equal(unlimitedSource(true, true), 'both');
@@ -112,8 +114,7 @@ test('quota parsing and unlimited source treat env and database flags independen
   assert.equal(canClearDbUnlimited('env'), false);
   assert.equal(canClearDbUnlimited('db'), true);
   assert.equal(canClearDbUnlimited('both'), true);
-  assert.equal(DEFAULT_USER_QUOTA, 20);
-  assert.equal(GUEST_DAILY_ASK_LIMIT, 0);
+  assert.equal(DEFAULT_USER_DAILY_CREDIT, 20);
 });
 
 test('temporary password generator uses a safe alphabet and does not log values', async () => {
@@ -156,7 +157,9 @@ test('login and ask paths honor disabled accounts and database or env unlimited 
   assert.match(peek, /loadUserQuota/);
   assert.match(authorize, /loadUserQuota/);
   assert.match(authorize, /AiLoginRequiredError/);
-  assert.match(account, /resolveSystemAiDailyLimit/);
+  assert.match(account, /function creditSubjectKey/);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS daily_credit INTEGER/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS credit_counters/);
 });
 
 test('admin user APIs require an admin session and reject invalid writes before touching the database', async () => {
@@ -168,7 +171,7 @@ test('admin user APIs require an admin session and reject invalid writes before 
   const deniedPatch = await PATCH(new Request('http://localhost/api/admin/users', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ id: '11111111-1111-4111-8111-111111111111', action: 'set_quota', quotaLimit: 200 }),
+    body: JSON.stringify({ id: '11111111-1111-4111-8111-111111111111', action: 'set_credit', credit: 200 }),
   }));
   assert.equal(deniedPatch.status, 401);
 
@@ -176,7 +179,7 @@ test('admin user APIs require an admin session and reject invalid writes before 
   const invalid = await PATCH(new Request('http://localhost/api/admin/users', {
     method: 'PATCH',
     headers: { cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ id: '11111111-1111-4111-8111-111111111111', action: 'set_quota', quotaLimit: 0 }),
+    body: JSON.stringify({ id: '11111111-1111-4111-8111-111111111111', action: 'set_credit', credit: -1 }),
   }));
   assert.equal(invalid.status, 400);
   const unknown = await PATCH(new Request('http://localhost/api/admin/users', {

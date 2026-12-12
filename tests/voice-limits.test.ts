@@ -44,12 +44,13 @@ test('registered users get one TTS connection at a time; admin is unlimited', as
   assert.equal(b.ok, true);
 });
 
-test('follow-up and home prompt generation do not consume the daily ask count', () => {
+test('follow-up and home prompt generation skip the credit check and are still charged by use', () => {
   for (const file of ['app/api/chat/followups/route.ts', 'app/api/home/prompts/route.ts']) {
     const source = readFileSync(file, 'utf8');
-    assert.match(source, /authorizeProductAsk\(request, \{ consume: false, enforceLimit: false \}\)/);
+    assert.match(source, /authorizeProductAsk\(request, \{ enforceLimit: false \}\)/);
   }
   const assistant = readFileSync('app/api/assistant/turn/route.ts', 'utf8');
-  assert.match(assistant, /authorizeProductAsk\(request, \{ consume: false \}\)/);
+  assert.match(assistant, /authorizeProductAsk\(request\)/);
+  assert.match(readFileSync('lib/app-account.ts', 'utf8'), /meteredSystemProviders\(creditMeterFor\(key\)\)/);
   assert.match(assistant, /result\.kind === 'conversation'/);
 });

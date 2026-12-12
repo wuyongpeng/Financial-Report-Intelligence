@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseLlmProviders, selectPinnedProviders, type LlmProvider } from './llm-providers';
+import { extractModelUsage } from './credit';
 import { formatLlmCallError, formatLlmHttpError } from './llm-error';
 
 type LockPayload = { pid: number; at: number };
@@ -204,11 +205,48 @@ function orderedProviders() {
   return [...all.slice(index), ...all.slice(0, index)];
 }
 
-function payloadFor(provider: LlmProvider, body: unknown) {
-  if (body && typeof body === 'object' && !Array.isArray(body)) {
-    return { ...(body as Record<string, unknown>), model: provider.model };
-  }
-  return { model: provider.model };
+function payloadFor(provider: LlmProvider, body: unknown, includeStreamUsage = false) {
+  const base = body && typeof body === 'object' && !Array.isArray(body)
+    ? { ...(body as Record<string, unknown>) }
+    : {};
+  // A metered streaming reply needs the final usage chunk to charge the right credits.
+  const streamOptions = includeStreamUsage && base.stream === true && base.stream_options == null
+    ? { stream_options: { include_usage: true } }
+    : {};
+  return { ...base, ...streamOptions, model: provider.model };
+}
+
+/** Keep only enough of the tail to find the usage object of a finished response. */
+const METER_TAIL_CHARS = 262_144;
+
+/**
+ * Pass the response through unchanged and charge the provider's meter once the body has
+ * been read. A body that is cancelled early has no usage and is not charged.
+ */
+function meterResponse(response: Response, provider: LlmProvider): Response {
+  if (!provider.meter || !response.ok || !response.body) return response;
+  const meter = provider.meter;
+  const decoder = new TextDecoder();
+  const recent: string[] = [];
+  let recentChars = 0;
+  const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      const text = decoder.decode(chunk, { stream: true });
+      recent.push(text);
+      recentChars += text.length;
+      while (recentChars > METER_TAIL_CHARS) recentChars -= recent.shift()!.length;
+      controller.enqueue(chunk);
+    },
+    flush() {
+      recent.push(decoder.decode());
+      const usage = extractModelUsage(recent.join(''));
+      if (usage) meter.charge(usage, provider.model);
+    },
+  }));
+  const headers = new Headers(response.headers);
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  return new Response(body, { status: response.status, statusText: response.statusText, headers });
 }
 
 function providerTimeoutMs(timeoutMs: number, isLast: boolean) {
@@ -218,15 +256,16 @@ function providerTimeoutMs(timeoutMs: number, isLast: boolean) {
   return Math.min(timeoutMs, Math.max(raw, 1000));
 }
 
-async function fetchFromProvider(
+async function sendAttempts(
   provider: LlmProvider,
   body: unknown,
   options: { signal?: AbortSignal; timeoutMs: number; maxAttempts?: number; keepAbortAlive?: boolean },
+  includeStreamUsage: boolean,
 ): Promise<Response> {
   const url = `${provider.baseUrl}/chat/completions`;
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (provider.apiKey) headers.authorization = `Bearer ${provider.apiKey}`;
-  const payload = JSON.stringify(payloadFor(provider, body));
+  const payload = JSON.stringify(payloadFor(provider, body, includeStreamUsage));
   const maxAttempts = Math.min(Math.max(options.maxAttempts ?? 5, 1), 5);
   let last: Response | undefined;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -262,6 +301,25 @@ async function fetchFromProvider(
     await sleep(wait, options.signal);
   }
   return last!;
+}
+
+function isStreamingRequest(body: unknown) {
+  return Boolean(body && typeof body === 'object' && !Array.isArray(body) && (body as { stream?: unknown }).stream === true);
+}
+
+async function fetchFromProvider(
+  provider: LlmProvider,
+  body: unknown,
+  options: { signal?: AbortSignal; timeoutMs: number; maxAttempts?: number; keepAbortAlive?: boolean },
+): Promise<Response> {
+  const includeStreamUsage = Boolean(provider.meter && isStreamingRequest(body));
+  const response = await sendAttempts(provider, body, options, includeStreamUsage);
+  // Some OpenAI-compatible endpoints reject stream_options. Retry once without it.
+  if (includeStreamUsage && (response.status === 400 || response.status === 422)) {
+    await response.body?.cancel().catch(() => undefined);
+    return sendAttempts(provider, body, options, false);
+  }
+  return meterResponse(response, provider);
 }
 
 export async function fetchChatCompletionsFrom(

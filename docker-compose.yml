@@ -27,6 +27,28 @@ services:
       - ${DATA_DIR:-./data}/reports:/data/reports
       - ${DATA_DIR:-./data}/runtime:/app/.data
 
+  # Eva's private model gateway (new-api). It forwards model requests to the upstream
+  # vendors and records token usage. Login, credits and evidence stay in Eva.
+  # Only app/worker reach it on the compose network. The console is bound to the VM's
+  # loopback port for first-time setup over an SSH tunnel and is never public.
+  # app does not wait for it: the site starts and answers with PDF evidence without a model.
+  ai-gateway:
+    image: ${AI_GATEWAY_IMAGE:-calciumion/new-api:latest}
+    restart: unless-stopped
+    environment:
+      # Empty keeps the gateway's own database in DATA_DIR/ai-gateway.
+      SQL_DSN: ${AI_GATEWAY_SQL_DSN:-}
+      TZ: Asia/Shanghai
+    ports:
+      - "${AI_GATEWAY_BIND:-127.0.0.1}:${AI_GATEWAY_PORT:-3010}:3000"
+    volumes:
+      - ${DATA_DIR:-./data}/ai-gateway:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:3000/api/status | grep -q success || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

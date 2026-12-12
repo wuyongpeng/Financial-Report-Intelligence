@@ -1,6 +1,7 @@
+import { formatCredit } from '@/lib/credit';
 import { matchesQuickSearch } from '@/lib/admin-table-search';
 
-export type AdminUserFilter = 'all' | 'quota_full' | 'disabled';
+export type AdminUserFilter = 'all' | 'credit_empty' | 'disabled';
 
 export type AdminUserUnlimitedSource = 'env' | 'db' | 'both' | null;
 
@@ -8,8 +9,10 @@ export type AdminUserRecord = {
   id: string;
   username: string;
   createdAt: string;
-  askCount: number;
-  quotaLimit: number;
+  /** Credits used today (Asia/Shanghai day). */
+  creditSpent: number;
+  /** Credits granted per day. */
+  dailyCredit: number;
   unlimited: boolean;
   unlimitedSource: AdminUserUnlimitedSource;
   disabledAt: string | null;
@@ -18,7 +21,7 @@ export type AdminUserRecord = {
 
 export type AdminUserCounts = {
   all: number;
-  quotaFull: number;
+  creditEmpty: number;
   disabled: number;
 };
 
@@ -33,13 +36,20 @@ export function accountIsUnlimited(envUnlimited: boolean, dbUnlimited: boolean) 
   return Boolean(envUnlimited || dbUnlimited);
 }
 
-export function quotaLabel(user: Pick<AdminUserRecord, 'askCount' | 'quotaLimit' | 'unlimited'>) {
-  if (user.unlimited) return '对话次数不限';
-  return `${user.askCount} / ${user.quotaLimit}`;
+export type CreditFields = Pick<AdminUserRecord, 'creditSpent' | 'dailyCredit' | 'unlimited'>;
+
+export function creditRemaining(user: CreditFields) {
+  return Math.max(0, Math.round((user.dailyCredit - user.creditSpent) * 10) / 10);
 }
 
-export function isQuotaFull(user: Pick<AdminUserRecord, 'askCount' | 'quotaLimit' | 'unlimited'>) {
-  return !user.unlimited && user.askCount >= user.quotaLimit;
+/** "remaining / granted" for today, or a note that the account has no limit. */
+export function creditLabel(user: CreditFields) {
+  if (user.unlimited) return '积分不限';
+  return `${formatCredit(creditRemaining(user))} / ${formatCredit(user.dailyCredit)}`;
+}
+
+export function isCreditEmpty(user: CreditFields) {
+  return !user.unlimited && user.dailyCredit - user.creditSpent <= 0;
 }
 
 export function statusLabel(disabledAt: string | null) {
@@ -49,18 +59,18 @@ export function statusLabel(disabledAt: string | null) {
 export function countAdminUsers(users: AdminUserRecord[]): AdminUserCounts {
   return {
     all: users.length,
-    quotaFull: users.filter(isQuotaFull).length,
+    creditEmpty: users.filter(isCreditEmpty).length,
     disabled: users.filter((user) => Boolean(user.disabledAt)).length,
   };
 }
 
 export function filterAdminUsers(users: AdminUserRecord[], filter: AdminUserFilter, query: string) {
   return users.filter((user) => {
-    if (filter === 'quota_full' && !isQuotaFull(user)) return false;
+    if (filter === 'credit_empty' && !isCreditEmpty(user)) return false;
     if (filter === 'disabled' && !user.disabledAt) return false;
     return matchesQuickSearch(query, [
       user.username,
-      quotaLabel(user),
+      creditLabel(user),
       statusLabel(user.disabledAt),
     ]);
   });
@@ -70,14 +80,15 @@ export function canClearDbUnlimited(source: AdminUserUnlimitedSource) {
   return source === 'db' || source === 'both';
 }
 
-export function parseQuotaLimit(value: unknown) {
+/** Daily credits an admin grants. 0 means the account cannot use the system model. */
+export function parseDailyCredit(value: unknown) {
   const raw = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.trim()) : NaN;
-  if (!Number.isInteger(raw) || raw <= 0) throw new Error('每日系统 AI 次数须为正整数');
-  if (raw > 1_000_000) throw new Error('每日系统 AI 次数不能超过 1000000');
+  if (!Number.isInteger(raw) || raw < 0) throw new Error('每日积分须为不小于 0 的整数');
+  if (raw > 1_000_000) throw new Error('每日积分不能超过 1000000');
   return raw;
 }
 
 export function parseAdminUserFilter(value: unknown): AdminUserFilter {
-  if (value === 'quota_full' || value === 'disabled' || value === 'all') return value;
+  if (value === 'credit_empty' || value === 'disabled' || value === 'all') return value;
   return 'all';
 }

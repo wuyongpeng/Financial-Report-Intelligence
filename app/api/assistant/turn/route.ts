@@ -6,7 +6,7 @@ import { sanitizeModelId } from '@/lib/reader-prefs';
 export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   try {
-    const auth = await authorizeProductAsk(request, { consume: false });
+    const auth = await authorizeProductAsk(request);
     const body = await readObject(request);
     const question = requiredText(body.question, 'question', 2000);
     const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
@@ -21,8 +21,9 @@ export async function POST(request: Request) {
       modelId: sanitizeModelId(body.modelId),
       providers: auth.providers,
     }, request.signal);
-    // Domain turns continue into /api/chat or /api/home/ask, which count the question once.
-    // A conversation answer is itself the reply, so it consumes one daily ask.
+    // Both branches charge the user's credits for the tokens the intent call used.
+    // A conversation answer is itself the reply, so it is authorized like a full ask
+    // and fails with quota_exceeded when today's credits are gone.
     const quota = result.kind === 'conversation' ? await authorizeProductAsk(request) : auth;
     const headers = new Headers({ 'cache-control': 'no-store' });
     const cookie = quota.setCookie ?? auth.setCookie;

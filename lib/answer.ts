@@ -37,6 +37,8 @@ export type AnswerOptions = {
 };
 
 export const SPOKEN_ANSWER_MAX_CHARS = 200;
+/** How long to keep reading after finish_reason for the usage chunk. */
+const USAGE_WAIT_MS = 3_000;
 
 /** Keep a spoken reply within 200 characters, preferring a sentence boundary. */
 export function clipSpokenAnswer(text: string, max = SPOKEN_ANSWER_MAX_CHARS) {
@@ -205,26 +207,40 @@ export async function generateAnswer(context: RagContext, history: MemoryMessage
         truncated = payload.choices?.[0]?.finish_reason === 'length';
       } else {
         const reader = upstream.body.getReader(), decoder = new TextDecoder();
-        let buffer = '', finished = false;
+        let buffer = '', complete = false, finished = false;
+        // Usage and [DONE] arrive after finish_reason, and the body must reach its end for
+        // the credits to be charged. Keep reading until then, but give up if the upstream
+        // keeps the stream open, so a complete answer is never reported as interrupted.
+        let usageWait: NodeJS.Timeout | undefined;
+        const stopWaitingForUsage = () => {
+          if (!usageWait) usageWait = setTimeout(() => { void reader.cancel().catch(() => undefined); }, USAGE_WAIT_MS);
+        };
         try {
           while (!finished) {
             const { done, value } = await reader.read();
             const parsed = parseSse(buffer + decoder.decode(value ?? new Uint8Array(), { stream: !done }), done);
             buffer = parsed.rest;
             for (const event of parsed.events) {
-              if (event === '[DONE]') { finished = true; continue; }
+              if (event === '[DONE]') { complete = true; stopWaitingForUsage(); continue; }
               let payload: { choices?: Array<{ delta?: { content?: string; reasoning_content?: string }; finish_reason?: string }>; usage?: unknown };
               try { payload = JSON.parse(event); } catch { continue; }
               usage = parseModelUsage(payload.usage) ?? usage;
               const choice = payload.choices?.[0];
-              if (choice?.finish_reason) { finished = true; truncated = choice.finish_reason === 'length'; }
+              if (choice?.finish_reason && !complete) {
+                complete = true;
+                truncated = choice.finish_reason === 'length';
+                stopWaitingForUsage();
+              }
               if (choice?.delta?.reasoning_content && !answer) emit({ status: 'reasoning' });
               if (choice?.delta?.content) { answer += choice.delta.content; emit({ content: choice.delta.content }); }
               if (answer.length > 32_000) { truncated = true; finished = true; break; }
             }
-            if (done) { if (!finished && answer) truncated = true; break; }
+            if (done) { if (!complete && answer) truncated = true; break; }
           }
-        } finally { await reader.cancel().catch(() => undefined); }
+        } finally {
+          clearTimeout(usageWait);
+          await reader.cancel().catch(() => undefined);
+        }
       }
       if (signal.aborted) return finish(answer, 'cancelled', 'interrupted');
       if (!answer) return finish(context.fallback, context.mode, 'complete', ['model-empty']);

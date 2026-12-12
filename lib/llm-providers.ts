@@ -1,3 +1,4 @@
+import type { CreditMeter } from '@/lib/credit';
 import type { LlmApiProtocol } from '@/lib/llm-provider-presets';
 import { normalizeLlmApiProtocol } from '@/lib/llm-provider-presets';
 
@@ -7,6 +8,8 @@ export type LlmProvider = {
   apiKey?: string;
   model: string;
   protocol?: LlmApiProtocol;
+  /** Set for a logged-in user on the system model. Charges each response for its tokens. */
+  meter?: CreditMeter;
 };
 
 function normalizeBaseUrl(url: string) {

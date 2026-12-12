@@ -405,7 +405,7 @@ function AccountDialogs({ account }: { account: AccountView }) {
         ) : account.dialog === 'suggest' ? (
           <>
             <h2>建议注册</h2>
-            <p>注册后可保存对话并获得更多次数。不想注册也可以关闭此窗口，继续以访客身份使用。</p>
+            <p>注册后可保存对话，并获得每日积分。不想注册也可以关闭此窗口，继续以访客身份使用。</p>
             <div className="acc-dialog-actions">
               <button type="button" className="acc-btn-ghost" onClick={() => closeAccountDialog()}>关闭</button>
               <button type="button" className="acc-btn-primary" onClick={() => openAccountDialog('register')}>去注册</button>
@@ -416,7 +416,7 @@ function AccountDialogs({ account }: { account: AccountView }) {
             <h2>超过限额</h2>
             <p>{account.quota?.role === 'guest'
               ? '注册或登录后才能使用 AI。浏览财报不限次数。'
-              : '今天使用系统配置 AI 的次数已用完。若已配置自己的模型，可改用自己的接口。'}</p>
+              : '今天的积分已用完，明天会自动恢复。也可以改用自己的模型，或联系管理员调整积分。'}</p>
             <div className="acc-dialog-actions">
               <button type="button" className="acc-btn-ghost" onClick={() => closeAccountDialog()}>关闭</button>
               {account.role === 'guest' ? (

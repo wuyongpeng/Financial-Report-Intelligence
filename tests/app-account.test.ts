@@ -2,15 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { appCookieHeader, appSessionOwner, appSessionUsername, appUserRole, createAppCookie } from '../lib/auth';
 import {
-  GUEST_DAILY_ASK_LIMIT,
-  LEGACY_REGISTERED_ASK_LIMIT,
-  REGISTERED_ASK_LIMIT,
+  CREDIT_EXHAUSTED_MESSAGE,
+  DEFAULT_USER_DAILY_CREDIT,
   SUGGEST_REGISTER_AFTER,
-  SYSTEM_AI_DAILY_ASK_LIMIT,
   hashPassword,
   isUnlimitedUsername,
   parseUnlimitedTokenUsers,
-  resolveSystemAiDailyLimit,
   shanghaiDate,
   shouldSuggestRegister,
   validatePassword,
@@ -18,24 +15,19 @@ import {
   verifyPassword,
 } from '../lib/app-account';
 
-test('guest cannot use AI; registered system AI defaults to 20/day', () => {
-  assert.equal(GUEST_DAILY_ASK_LIMIT, 0);
-  assert.equal(SYSTEM_AI_DAILY_ASK_LIMIT, 20);
-  assert.equal(REGISTERED_ASK_LIMIT, 20);
-  assert.equal(LEGACY_REGISTERED_ASK_LIMIT, 100);
+test('guest cannot use AI; a new account gets 20 credits a day', () => {
+  assert.equal(DEFAULT_USER_DAILY_CREDIT, 20);
   assert.equal(SUGGEST_REGISTER_AFTER, 3);
   assert.equal(shouldSuggestRegister('guest', 3), false);
   assert.equal(shouldSuggestRegister('guest', 4), true);
   assert.equal(shouldSuggestRegister('user', 4), false);
 });
 
-test('legacy quota_limit 10 and 100 map to daily 20; custom quotas become daily caps; unlimited stays unlimited', () => {
-  assert.equal(resolveSystemAiDailyLimit(100, false), 20);
-  assert.equal(resolveSystemAiDailyLimit(10, false), 20);
-  assert.equal(resolveSystemAiDailyLimit(undefined, false), 20);
-  assert.equal(resolveSystemAiDailyLimit(30, false), 30);
-  assert.equal(resolveSystemAiDailyLimit(100, true), null);
-  assert.equal(resolveSystemAiDailyLimit(30, true), null);
+test('running out of credits points to tomorrow, the own model or the admin, never to payment', () => {
+  assert.match(CREDIT_EXHAUSTED_MESSAGE, /明天/);
+  assert.match(CREDIT_EXHAUSTED_MESSAGE, /自己的模型/);
+  assert.match(CREDIT_EXHAUSTED_MESSAGE, /联系管理员/);
+  assert.doesNotMatch(CREDIT_EXHAUSTED_MESSAGE, /充值|元|次数/);
 });
 
 test('UNLIMITED_TOKEN_USERS parses comma-separated names case-insensitively', () => {
