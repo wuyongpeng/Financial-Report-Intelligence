@@ -112,6 +112,36 @@ test('a metered streaming request asks for usage and charges once the body has b
   }
 });
 
+test('a stream that is retried without stream_options is still charged', async () => {
+  const originalFetch = globalThis.fetch;
+  const charged: number[] = [];
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    if (calls === 1) return new Response('unknown parameter', { status: 400 });
+    return new Response([
+      'data: {"choices":[{"delta":{"content":"hi"},"finish_reason":"stop"}]}',
+      '',
+      'data: {"choices":[],"usage":{"prompt_tokens":1000,"completion_tokens":100,"total_tokens":1100}}',
+      '',
+      'data: [DONE]',
+      '',
+      '',
+    ].join('\n'), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const response = await fetchChatCompletions(
+      { stream: true, messages: [] },
+      { providers: [{ id: 'gw', baseUrl: 'http://gw.invalid/v1', model: 'model-a', meter: { charge: (usage) => { charged.push(usage.totalTokens ?? 0); } } }] },
+    );
+    await response.text();
+    assert.equal(calls, 2);
+    assert.deepEqual(charged, [1100]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('a request without a meter is sent unchanged', async () => {
   const originalFetch = globalThis.fetch;
   let sentBody: Record<string, unknown> = {};

@@ -252,6 +252,7 @@ function meterResponse(response: Response, provider: LlmProvider): Response {
       recent.push(decoder.decode());
       const usage = extractModelUsage(recent.join(''));
       if (usage) meter.charge(usage, provider.model);
+      else console.warn('[credit] response carried no usage, nothing was charged', { provider: provider.id, model: provider.model });
     },
   }));
   const headers = new Headers(response.headers);
@@ -328,7 +329,8 @@ async function fetchFromProvider(
   // Some OpenAI-compatible endpoints reject stream_options. Retry once without it.
   if (includeStreamUsage && (response.status === 400 || response.status === 422)) {
     await response.body?.cancel().catch(() => undefined);
-    return sendAttempts(provider, body, options, false);
+    console.warn('[llm] stream_options rejected, retrying without it', { provider: provider.id, status: response.status });
+    return meterResponse(await sendAttempts(provider, body, options, false), provider);
   }
   return meterResponse(response, provider);
 }
