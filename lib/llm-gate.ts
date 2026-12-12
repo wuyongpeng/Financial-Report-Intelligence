@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseLlmProviders, selectPinnedProviders, type LlmProvider } from './llm-providers';
 import { extractModelUsage } from './credit';
+import { createPiiRedactor, redactMessageContent } from './pii';
 import { formatLlmCallError, formatLlmHttpError } from './llm-error';
 
 type LockPayload = { pid: number; at: number };
@@ -213,6 +214,16 @@ function payloadFor(provider: LlmProvider, body: unknown, includeStreamUsage = f
   const streamOptions = includeStreamUsage && base.stream === true && base.stream_options == null
     ? { stream_options: { include_usage: true } }
     : {};
+  // Text the user wrote is redacted here for every provider, including a user's own model.
+  const messages = Array.isArray(base.messages) ? base.messages : null;
+  if (messages) {
+    const redact = createPiiRedactor();
+    base.messages = messages.map((message) => {
+      if (!message || typeof message !== 'object') return message;
+      const item = message as Record<string, unknown>;
+      return { ...item, content: redactMessageContent(item.content, redact) };
+    });
+  }
   return { ...base, ...streamOptions, model: provider.model };
 }
 

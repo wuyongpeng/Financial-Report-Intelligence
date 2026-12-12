@@ -5,6 +5,7 @@ import { contextualFollowups, mergeFollowups, parseFollowupQuestions } from '@/l
 import { fetchChatCompletionsFrom } from '@/lib/llm-gate';
 import { llmConfigured, parseLlmProviders } from '@/lib/llm-providers';
 import { orderVerdictProviders } from '@/lib/report-verdict-llm';
+import { userAuthored } from '@/lib/pii';
 
 const FOLLOWUP_TIMEOUT_MS = Number(process.env.LLM_FOLLOWUP_TIMEOUT_MS ?? 12_000);
 
@@ -19,9 +20,9 @@ function followupPrompt(input: {
 }) {
   return `公司：${input.company}（${input.code}）；行业：${input.industry}
 本报告已入库指标：${input.coverage}
-用户刚问：${input.question}
+用户刚问：${userAuthored(input.question)}
 助手的回答（可能被截断）：${input.answer.slice(0, 900) || '无'}
-用户此前已问过：${input.asked.slice(1).join(' / ') || '无'}
+用户此前已问过：${userAuthored(input.asked.slice(1).join(' / ')) || '无'}
 
 请围绕「用户刚问」和「助手回答」里出现的具体指标、业务或原因，给出 3 个下一步追问。
 要求：每行一个中文问题，以问号结尾，不超过 24 个汉字；三个问题角度不同（原因/对比/原文证据或结构）；禁止重复已问过的问题；禁止输出「本期营业收入是多少」「本期归母净利润是多少」这类与本轮无关的套话。`;

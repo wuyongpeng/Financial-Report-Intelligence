@@ -3,6 +3,7 @@
  * Client should try answerHomeRosterLocally first for roster; chitchat always hits LLM (or fallback).
  */
 import { clipSpokenAnswer } from './answer';
+import { userAuthored } from './pii';
 import { fetchChatCompletionsFrom } from './llm-gate';
 import { llmConfigured, parseLlmProviders, selectPinnedProviders } from './llm-providers';
 import { readingLevelInstruction, type ReadingLevel } from './reader-prefs';
@@ -80,6 +81,11 @@ async function generateHomeAskLlm(opts: {
   return null;
 }
 
+/** Only what the user said is marked. Eva's earlier replies already contain placeholders at most. */
+function withRedactedUserTurns(history: Array<{ role: 'user' | 'assistant'; content: string }> = []) {
+  return history.map((turn) => (turn.role === 'user' ? { ...turn, content: userAuthored(turn.content) } : turn));
+}
+
 export async function generateHomeAskAnswer(input: {
   question: string;
   rosterSnapshot: string;
@@ -96,13 +102,13 @@ export async function generateHomeAskAnswer(input: {
   const mode: HomeAskMode = input.mode === 'chitchat' ? 'chitchat' : 'roster';
   const style = [
     input.readingLevel ? readingLevelInstruction(input.readingLevel, Boolean(input.spoken)) : '',
-    input.readerMemory ? `回答前先遵守这些读者记忆，不得据此编造数字：${input.readerMemory}` : '',
+    input.readerMemory ? `回答前先遵守这些读者记忆，不得据此编造数字：${userAuthored(input.readerMemory)}` : '',
   ].filter(Boolean).join('\n');
 
   if (mode === 'chitchat') {
     const prompt = homeChitchatUserPrompt({
-      question: input.question,
-      history: input.history,
+      question: userAuthored(input.question),
+      history: withRedactedUserTurns(input.history),
     });
     const spoken = Boolean(input.spoken);
     const llm = await generateHomeAskLlm({
@@ -118,9 +124,9 @@ export async function generateHomeAskAnswer(input: {
   }
 
   const prompt = homeAskUserPrompt({
-    question: input.question,
+    question: userAuthored(input.question),
     rosterSnapshot: input.rosterSnapshot,
-    history: input.history,
+    history: withRedactedUserTurns(input.history),
   });
   const llm = await generateHomeAskLlm({
     system: `${homeAskSystemPrompt()}${style ? `\n${style}` : ''}`,

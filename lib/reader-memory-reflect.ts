@@ -1,5 +1,6 @@
 import { fetchChatCompletionsFrom, withLlmSlot } from './llm-gate';
 import { llmConfigured, parseLlmProviders } from './llm-providers';
+import { userAuthored } from './pii';
 import { unwrapModelJson } from './report-verdict';
 import { parseMemoryPatch, type MemoryPatch } from './reader-memory';
 
@@ -38,8 +39,8 @@ export async function reflectReaderMemoryOnServer(input: {
         messages: [
           { role: 'system', content: MEMORY_REFLECT_PROMPT },
           { role: 'user', content: JSON.stringify({
-            existing: input.notes.slice(0, 12),
-            utterance: input.question.slice(0, 400),
+            existing: input.notes.slice(0, 12).map((note) => ({ ...note, text: userAuthored(note.text) })),
+            utterance: userAuthored(input.question.slice(0, 400)),
             page: input.context ?? '',
           }) },
         ],

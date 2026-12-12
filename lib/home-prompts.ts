@@ -4,6 +4,7 @@
  */
 
 import { getDb } from './db';
+import { userAuthored } from './pii';
 import { ensureBackendSchema } from './backend-schema';
 import { fetchChatCompletionsFrom } from './llm-gate';
 import { llmConfigured, parseLlmProviders } from './llm-providers';
@@ -48,7 +49,7 @@ function homePromptBody(input: {
     .slice(0, 6)
     .map((p) => `${shortCompanyName(p.name)}（${p.code}）`)
     .join('、') || '无';
-  return `用户主动提问：${input.question}
+  return `用户主动提问：${userAuthored(input.question)}
 公司：${input.companyName || '未知'}（${input.companyCode || '—'}）；行业：${input.industryGroup || '未知'}
 同行业可参考公司：${peerLine}
 

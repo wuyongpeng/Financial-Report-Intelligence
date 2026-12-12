@@ -1,6 +1,7 @@
 import { fetchChatCompletionsFrom, withLlmSlot } from './llm-gate';
 import { llmConfigured, parseLlmProviders, selectPinnedProviders } from './llm-providers';
 import { unwrapModelJson } from './report-verdict';
+import { userAuthored } from './pii';
 import { parseAssistantTurn, unavailableAssistantTurn, type AssistantTurnFailure, type AssistantTurn } from './assistant-turn';
 
 export function assistantTurnSystemPrompt(surface: 'home' | 'report') {
@@ -51,7 +52,7 @@ export async function resolveAssistantTurn(input: {
         temperature: 0, max_tokens: 360, stream: false,
         messages: [
           { role: 'system', content: assistantTurnSystemPrompt(input.surface) },
-          { role: 'user', content: JSON.stringify({ current: input.question, page: input.context ?? '', recent: input.history.slice(-8).map(row => ({ role: row.role, content: row.content.slice(0, 1200) })) }) },
+          { role: 'user', content: JSON.stringify({ current: userAuthored(input.question), page: input.context ?? '', recent: input.history.slice(-8).map(row => ({ role: row.role, content: row.role === 'user' ? userAuthored(row.content.slice(0, 1200)) : row.content.slice(0, 1200) })) }) },
         ],
       };
       const options = { signal: combined, timeoutMs, maxAttempts: 1, keepAbortAlive: true };

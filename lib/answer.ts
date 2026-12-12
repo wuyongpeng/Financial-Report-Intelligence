@@ -5,6 +5,7 @@ import { parseModelUsage, type ModelUsage } from './model-usage';
 import { fetchChatCompletions, withLlmSlot } from './llm-gate';
 import { llmConfigured } from './llm-providers';
 import { historyForModel } from '@/modules/retrieval/application/question-planner';
+import { userAuthored } from '@/lib/pii';
 import { ensureSoftScopeFooter, SOFT_SCOPE_FOOTER, SOFT_SCOPE_FOOTER_SPOKEN } from '@/modules/retrieval/application/answer-policy';
 import { formatReadableAnswer } from '@/lib/answer-layout';
 import { humanizeYuanInText } from '@/lib/format-finance-amount';
@@ -92,7 +93,7 @@ export function modelMessages(context: RagContext, history: MemoryMessage[], rew
   const skillAppend = spoken || opts.readingLevel === 'professional' ? '' : industrySkillSystemAppend(industry);
   const levelLine = opts.readingLevel ? readingLevelInstruction(opts.readingLevel, spoken) : '';
   const memoryLine = opts.readerMemory
-    ? `回答前先遵守这些读者记忆。它们只调整关注点和表述，不得当作财报事实，也不得据此编造数字：${opts.readerMemory}`
+    ? `回答前先遵守这些读者记忆。它们只调整关注点和表述，不得当作财报事实，也不得据此编造数字：${userAuthored(opts.readerMemory)}`
     : '';
   const continuity = (
     '历史对话只用于理解指代（如「它」「同比」），不是事实依据；以前的回答可能不准确。'
@@ -127,11 +128,14 @@ export function modelMessages(context: RagContext, history: MemoryMessage[], rew
     + style
   );
   const systemContent = [systemBase, skillAppend, levelLine, memoryLine].filter(Boolean).join('\n\n');
-  const safeHistory = historyForModel(history);
+  // Earlier questions were written by the user and are redacted before they are sent again.
+  const safeHistory = historyForModel(history).map((message) => (
+    message.role === 'user' ? { ...message, content: userAuthored(message.content) } : message
+  ));
   return [
     { role: 'system', content: systemContent },
     ...safeHistory,
-    { role: 'user', content: `当前问题：${context.question}\n\n结构化数据：\n${context.structuredContext}\n\n本轮财报原文：\n${context.passages.map(p => `【${p.id}】${p.companyName} ${p.period} PDF第${p.page}页\n${p.content}`).join('\n\n') || '暂无'}\n\n历史对话中的引用编号不能在本轮直接复用。只回答上面的「当前问题」，不要回答历史中的其他问题。${rewriteHint}${spokenHint}` },
+    { role: 'user', content: `当前问题：${userAuthored(context.question)}\n\n结构化数据：\n${context.structuredContext}\n\n本轮财报原文：\n${context.passages.map(p => `【${p.id}】${p.companyName} ${p.period} PDF第${p.page}页\n${p.content}`).join('\n\n') || '暂无'}\n\n历史对话中的引用编号不能在本轮直接复用。只回答上面的「当前问题」，不要回答历史中的其他问题。${rewriteHint}${spokenHint}` },
   ];
 }
 

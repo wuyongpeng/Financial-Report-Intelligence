@@ -6,6 +6,7 @@ import { hasCoreMetrics } from '../lib/metric-quality';
 import { buildOutline } from '../lib/outline';
 import { excerpt, retrievalQuestion, type RagContext } from '../lib/rag';
 import { formatSpokenDirectAnswer, generateAnswer, modelMessages, parseAnswerRewrite, parseSse, validateCitations } from '../lib/answer';
+import { userAuthored } from '../lib/pii';
 import { readObject } from '../lib/api';
 import { collectPages } from '../lib/sources';
 import type { Announcement } from '../lib/types';
@@ -99,7 +100,8 @@ test('modelMessages strips meta prior turns so Eva does not re-answer them', () 
   ];
   const msgs = modelMessages({ ...context, question: '分析一下这个季度业绩到底好不好？' }, history);
   const roles = msgs.filter(m => m.role !== 'system');
-  assert.equal(roles[0].content, '营业收入是多少？');
+  // Earlier user turns are marked so the model exit can redact them.
+  assert.equal(roles[0].content, userAuthored('营业收入是多少？'));
   assert.doesNotMatch(roles.map(m => m.content).join('\n'), /大语言模型/);
   assert.match(msgs[msgs.length - 1].content, /分析一下这个季度业绩到底好不好/);
 });

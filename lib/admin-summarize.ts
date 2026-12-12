@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { getDb } from './db';
 import { ensureBackendSchema } from './backend-schema';
 import { fetchChatCompletions, withLlmSlot } from './llm-gate';
+import { userAuthored } from './pii';
 import { llmConfigured } from './llm-providers';
 import { formatLlmCallError, formatLlmHttpError } from './llm-error';
 import { unwrapModelJson } from './report-verdict';
@@ -233,7 +234,7 @@ export function buildSummarizeUserPrompt(scope: AdminSummarizeScope, items: Numb
     : scope === 'feedback'
       ? '产品内零散反馈'
       : '访问审计日志（访问/提问/反馈）';
-  const lines = items.map((item, index) => `#${index + 1} (id=${item.id})\n${item.text}`);
+  const lines = items.map((item, index) => `#${index + 1} (id=${item.id})\n${userAuthored(item.text)}`);
   return `请归纳以下 ${items.length} 条${kind}。${scopeFocus(scope)}
 条目编号为 #1…#${items.length}；ids 请填这些编号数字（1 起步，不是数据库 id）。
 
