@@ -3,6 +3,9 @@ FROM golang:1.26-bookworm AS build
 WORKDIR /src
 ENV GOPROXY=https://goproxy.cn,direct CGO_ENABLED=0
 COPY go.mod go.sum ./
+# go.mod replaces these three modules with local directories, so they must exist
+# before dependencies can be resolved.
+COPY pluginkit relaykit tokenkit ./
 RUN go mod download
 COPY . .
 RUN go build -trimpath -ldflags "-s -w" -o /out/eva-gateway .
